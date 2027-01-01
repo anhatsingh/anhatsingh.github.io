@@ -5,7 +5,7 @@ import { Section } from "./section";
 import { defaultAvatar } from "@/components/ui/default-avatar";
 import { DownloadIcon } from "@/components/ui/icons";
 import { resumeLinks } from "@/lib/resume";
-import { CareerStrip } from "./career-strip";
+import { LifeGraph } from "./life-graph";
 import type { Portfolio, Profile } from "@/lib/content/types";
 import { ResumeButton } from "@/components/chat/resume-button";
 
@@ -93,7 +93,7 @@ export function About({
 
       {/* Below the bio, deliberately: the graph is the payoff for having read
           who he is, not the first thing thrown at a visitor. */}
-      <CareerStrip portfolio={portfolio} now={nowMonth} />
+      <LifeGraph portfolio={portfolio} now={nowMonth} />
     </Section>
   );
 }

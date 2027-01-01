@@ -24,11 +24,11 @@ export type SectionId =
 
 /** Sections the chatbot is allowed to navigate to, in page order. */
 export const NAVIGABLE_SECTIONS: SectionId[] = [
+  "about",
   "projects",
   "experience",
   "writing",
   "testimonials",
-  "about",
   "education",
   "skills",
   "github",

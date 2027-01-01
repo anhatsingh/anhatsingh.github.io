@@ -228,18 +228,18 @@ export default async function HomePage() {
         resumeUrl={portfolio.profile.resumeUrl}
       >
         {/*
-          Evidence first: what he built, where, what he wrote and who vouches
-          for it, then the person, the study and the numbers, then contact.
+          Who he is, then the evidence: what he built, where, what he wrote and
+          who vouches for it, then the study and the numbers, then contact.
         */}
         <Hero
           profile={portfolio.profile}
           current={currentRole ? { role: currentRole.role, company: currentRole.company } : undefined}
         />
+        <About profile={portfolio.profile} portfolio={client} nowMonth={nowMonth} />
         <Projects projects={client.projects} systems={systems} />
         <Experience experience={client.experience} postsByRole={postsByRole} />
         <Writing series={shelf} totalPosts={listed.length} totalSeries={bySeries.size} />
         <Testimonials testimonials={portfolio.testimonials} />
-        <About profile={portfolio.profile} portfolio={client} nowMonth={nowMonth} />
         <Education education={client.education} certifications={client.certifications} />
         <Skills skills={client.skills} evidence={skillEvidence} />
         <GitHub stats={githubStats} />
