@@ -1,66 +1,75 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { Highlightable, Section } from "./section";
-import { entityPath, itemId, type Writing as WritingItem } from "@/lib/content/types";
-import { formatPostDate } from "@/lib/format";
+import { Section } from "./section";
 
 /*
-  Writing entries are link cards: title, summary, image. A post hosted here
-  opens its own page under /blog; one that lives elsewhere links out.
+  A shelf of series, not the six newest posts.
 
-  Follows the same rules as the /blog index (getBlogEntries): an unlisted post
-  isn't shown, and neither is a hosted post with no body yet, which would be
-  a card that opens onto nothing.
+  The six newest were all dated within four days of each other, so 229 posts
+  read like a batch published last week. The series are the better map: 24
+  posts on one backend says more about depth than six recent titles, and each
+  card opens on the first part, where the story starts.
 */
-export function Writing({ posts: writing, total }: { posts: WritingItem[]; total: number }) {
-  if (!writing.length) return null;
+
+export interface SeriesShelfItem {
+  name: string;
+  href: string;
+  posts: number;
+  first: { title: string; href: string };
+}
+
+export function Writing({
+  series,
+  totalPosts,
+  totalSeries,
+}: {
+  series: SeriesShelfItem[];
+  totalPosts: number;
+  totalSeries: number;
+}) {
+  if (!series.length) return null;
 
   return (
-    <Section id="writing" eyebrow="08 — Writing" title="Things I've written">
-      <div className="grid gap-6 md:grid-cols-2">
-        {writing.map((w) => (
-          <Highlightable key={w.slug} itemId={itemId("writing", w.slug)}>
-            <Link
-              href={w.externalUrl ?? entityPath("posts", w.slug)}
-              {...(w.externalUrl ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              className="group block overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface transition-colors hover:border-accent"
-            >
-              {(w.heroImageUrl ?? w.imageUrl) && (
-                <div className="relative aspect-[2/1] w-full overflow-hidden bg-elevated">
-                  <Image
-                    src={(w.heroImageUrl ?? w.imageUrl)!}
-                    alt=""
-                    fill
-                    sizes="(max-width: 768px) 100vw, 50vw"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-              )}
-              <div className="p-5">
-                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
-                  {w.source && <span className="text-accent">{w.source}</span>}
-                  {w.publishedAt && <span>· {formatPostDate(w.publishedAt)}</span>}
-                </div>
-                <h3 className="mt-2 font-display text-xl group-hover:text-accent">{w.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{w.summary}</p>
-                <span className="mt-3 inline-block font-mono text-xs uppercase tracking-widest text-accent">
-                  Read →
-                </span>
-              </div>
-            </Link>
-          </Highlightable>
-        ))}
-      </div>
-      {total > writing.length && (
-        <Link
-          href="/blog"
-          className="mt-8 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-accent hover:underline"
-        >
-          All {total} posts →
+    <Section
+      id="writing"
+      title="Things I've written"
+      aside={
+        <Link href="/blog" className="text-accent hover:underline">
+          All {totalPosts} posts · {totalSeries} series →
         </Link>
-      )}
+      }
+    >
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {series.map((s) => (
+          <li key={s.href}>
+            <article className="group relative flex h-full flex-col rounded-[var(--radius)] border border-hairline bg-surface p-5 transition-colors hover:border-accent/50">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-muted">Series</p>
+                <p className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono text-[10px] tabular-nums text-accent">
+                  {s.posts} posts
+                </p>
+              </div>
+              <h3 className="mt-3 font-display text-xl leading-tight">
+                <Link
+                  href={s.href}
+                  /* Stretched: the card opens the series; the first part below
+                     is its own link, lifted above the overlay. */
+                  className="transition-colors after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
+                >
+                  {s.name}
+                </Link>
+              </h3>
+              <p className="mt-auto pt-4 text-sm leading-relaxed text-muted">
+                Starts with:{" "}
+                <Link href={s.first.href} className="relative z-10 text-text/85 hover:text-accent hover:underline">
+                  {s.first.title}
+                </Link>
+              </p>
+            </article>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

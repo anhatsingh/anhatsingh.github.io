@@ -5,7 +5,7 @@ import { Section } from "./section";
 import { defaultAvatar } from "@/components/ui/default-avatar";
 import { DownloadIcon } from "@/components/ui/icons";
 import { resumeLinks } from "@/lib/resume";
-import { LifeGraph } from "./life-graph";
+import { CareerStrip } from "./career-strip";
 import type { Portfolio, Profile } from "@/lib/content/types";
 import { ResumeButton } from "@/components/chat/resume-button";
 
@@ -31,7 +31,7 @@ export function About({
   const resume = resumeLinks(profile.resumeUrl);
 
   return (
-    <Section id="about" eyebrow="00 — About" title="Nice to meet you">
+    <Section id="about" title="Nice to meet you">
       <div className="grid gap-10 md:grid-cols-[minmax(0,18rem)_1fr] md:gap-12">
         {/*
           Square, not portrait. Profile photos are overwhelmingly square
@@ -93,7 +93,7 @@ export function About({
 
       {/* Below the bio, deliberately: the graph is the payoff for having read
           who he is, not the first thing thrown at a visitor. */}
-      <LifeGraph portfolio={portfolio} now={nowMonth} />
+      <CareerStrip portfolio={portfolio} now={nowMonth} />
     </Section>
   );
 }

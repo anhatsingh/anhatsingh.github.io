@@ -12,22 +12,38 @@ import type { SectionId } from "@/lib/content/types";
   every presentational component.
 */
 
+/*
+  Two heading sizes, and no numbered eyebrow.
+
+  Every section used to open with the same "03 — Activity" label and the same
+  48px heading, so ten breaks in a row carried equal weight and the numbers
+  said nothing (they changed whenever a section moved). Now the sections a
+  recruiter came for — what he built, where, what he wrote, who vouches, how
+  to reach him — take the large heading, and the supporting ones (skills,
+  study, activity) take a smaller one and sit closer together. The hairline
+  above each stays, and still lights up when the chatbot focuses the section.
+*/
 export function Section({
   id,
-  eyebrow,
   title,
   children,
+  size = "major",
+  aside,
   className = "",
 }: {
   id: SectionId;
-  eyebrow: string;
   title: string;
   children: React.ReactNode;
+  /** major: a main section. minor: supporting detail, smaller and tighter. */
+  size?: "major" | "minor";
+  /** A short note or link set against the heading, on the right. */
+  aside?: React.ReactNode;
   className?: string;
 }) {
   const ref = useSectionRef(id);
   const { focusedSection } = useUIControl();
   const isFocused = focusedSection === id;
+  const major = size === "major";
 
   return (
     <section
@@ -37,24 +53,23 @@ export function Section({
       // which moves the screen-reader cursor rather than only the viewport.
       tabIndex={-1}
       aria-labelledby={`${id}-heading`}
-      className={`scroll-mt-24 py-20 outline-none ${className}`}
+      className={`scroll-mt-24 border-t outline-none transition-colors ${
+        isFocused ? "border-accent/50" : "border-hairline"
+      } ${major ? "py-20" : "py-14"} ${className}`}
     >
-      <div className="mb-8 flex items-baseline gap-3">
-        <span
-          className={`font-mono text-xs uppercase tracking-[0.2em] transition-colors ${
-            isFocused ? "text-accent" : "text-muted"
-          }`}
+      <div
+        className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 ${major ? "mb-10" : "mb-7"}`}
+      >
+        <h2
+          id={`${id}-heading`}
+          className={`font-display ${major ? "text-4xl md:text-5xl" : "text-2xl md:text-3xl"} ${
+            isFocused ? "text-accent" : ""
+          } transition-colors`}
         >
-          {eyebrow}
-        </span>
-        <span
-          aria-hidden="true"
-          className={`h-px flex-1 transition-colors ${isFocused ? "bg-accent/40" : "bg-hairline"}`}
-        />
+          {title}
+        </h2>
+        {aside && <div className="font-mono text-xs uppercase tracking-widest text-muted">{aside}</div>}
       </div>
-      <h2 id={`${id}-heading`} className="mb-10 font-display text-4xl md:text-5xl">
-        {title}
-      </h2>
       {children}
     </section>
   );

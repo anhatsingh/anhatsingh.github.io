@@ -24,22 +24,22 @@ export type SectionId =
 
 /** Sections the chatbot is allowed to navigate to, in page order. */
 export const NAVIGABLE_SECTIONS: SectionId[] = [
-  "about",
   "projects",
   "experience",
+  "writing",
+  "testimonials",
+  "about",
+  "education",
+  "skills",
   "github",
   "leetcode",
-  "skills",
-  "education",
-  "testimonials",
-  "writing",
   "contact",
 ];
 
 export const SECTION_LABELS: Record<SectionId, string> = {
   hero: "Home",
   about: "About",
-  projects: "Projects",
+  projects: "Systems & projects",
   experience: "Experience",
   github: "GitHub",
   leetcode: "LeetCode",

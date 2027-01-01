@@ -40,8 +40,8 @@ export function TalkButton() {
       */
       className={
         started
-          ? "inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius)] border border-success/60 bg-success/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--success)_12%,transparent)] transition-colors hover:bg-success/20"
-          : "inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius)] border border-accent/60 bg-accent/5 px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_12%,transparent)] transition-colors hover:border-accent hover:bg-accent/15"
+          ? "inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius)] border border-success/60 bg-success/10 px-2 py-1.5 sm:px-3 font-mono text-[11px] uppercase tracking-widest text-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--success)_12%,transparent)] transition-colors hover:bg-success/20"
+          : "inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius)] border border-accent/60 px-2 py-1.5 sm:px-3 font-mono text-[11px] uppercase tracking-widest text-accent transition-colors hover:border-accent hover:bg-accent/15"
       }
     >
       {/*

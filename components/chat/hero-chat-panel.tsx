@@ -64,7 +64,7 @@ export function HeroChatPanel() {
   const conversationStarted = messages.length > 0;
 
   return (
-    <div className="w-full max-w-lg">
+    <div className="w-full max-w-lg lg:ml-auto">
       <div className="overflow-hidden rounded-xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.15)]">
         {/* Header — the status pill is what makes it read as "live". */}
         <div className="flex items-center gap-2 border-b border-hairline px-4 py-2.5">

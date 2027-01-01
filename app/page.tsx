@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { homePosts } from "@/components/sections/home-posts";
 import type { Metadata } from "next";
 import { SiteShell } from "@/components/site-shell";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -20,7 +18,12 @@ import type { Block } from "@/lib/content/blocks";
 import { getGitHubStats } from "@/lib/github/service";
 import { getLeetCodeStats } from "@/lib/leetcode/service";
 import { collectVocabulary } from "@/lib/content/vocabulary";
-import { getContentLinks } from "@/lib/content/entities";
+import { getContentLinks, seriesSlug } from "@/lib/content/entities";
+import { buildSystems } from "@/lib/content/systems";
+import { FooterAsk } from "@/components/sections/footer-ask";
+import { socialLinks } from "@/lib/content/types";
+import type { SeriesShelfItem } from "@/components/sections/writing";
+import { entityPath } from "@/lib/content/types";
 import {
   SITE_URL,
   absoluteUrl,
@@ -158,6 +161,45 @@ export default async function HomePage() {
   const projectsJsonLd = buildProjectsJsonLd(portfolio);
 
   /*
+    The posts as the homepage reads them. Same rule as /blog: listed, and
+    either hosted with a body or linking out.
+  */
+  const listed = portfolio.writing.filter((w) => w.showInBlogList && (w.externalUrl || w.hasBody));
+  const systems = buildSystems(portfolio.writing, seriesSlug);
+
+  // The six biggest series, each opening on its first part.
+  const bySeries = new Map<string, typeof listed>();
+  for (const w of listed) if (w.series) bySeries.set(w.series, [...(bySeries.get(w.series) ?? []), w]);
+  const shelf: SeriesShelfItem[] = [...bySeries.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([name, posts]) => {
+      const first = [...posts].sort(
+        (a, b) =>
+          (a.seriesOrder ?? 999) - (b.seriesOrder ?? 999) || (a.publishedAt ?? "").localeCompare(b.publishedAt ?? ""),
+      )[0];
+      return {
+        name,
+        href: `/blog/series/${seriesSlug(name)}`,
+        posts: posts.length,
+        first: { title: first.title, href: first.externalUrl ?? entityPath("posts", first.slug) },
+      };
+    });
+
+  // Posts per role, for "N posts from this role" in Experience.
+  const listedSlugs = new Set(listed.map((w) => w.slug));
+  const postsByRole: Record<string, number> = {};
+  for (const l of contentLinks) {
+    if (l.targetType !== "experience" || !listedSlugs.has(l.postSlug)) continue;
+    postsByRole[l.targetSlug] = (postsByRole[l.targetSlug] ?? 0) + 1;
+  }
+
+  // The role the hero names: the current one, newest first if there are two.
+  const currentRole = portfolio.experience
+    .filter((e) => !e.endDate)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+
+  /*
     What the browser gets. The sections below are client components, so every
     prop is serialized into the page. Entry bodies are only read on each
     entry's own page, so they are dropped here (education keeps whether it has
@@ -185,29 +227,26 @@ export default async function HomePage() {
         name={portfolio.profile.name}
         resumeUrl={portfolio.profile.resumeUrl}
       >
-        <Hero profile={portfolio.profile} />
+        {/*
+          Evidence first: what he built, where, what he wrote and who vouches
+          for it, then the person, the study and the numbers, then contact.
+        */}
+        <Hero
+          profile={portfolio.profile}
+          current={currentRole ? { role: currentRole.role, company: currentRole.company } : undefined}
+        />
+        <Projects projects={client.projects} systems={systems} />
+        <Experience experience={client.experience} postsByRole={postsByRole} />
+        <Writing series={shelf} totalPosts={listed.length} totalSeries={bySeries.size} />
+        <Testimonials testimonials={portfolio.testimonials} />
         <About profile={portfolio.profile} portfolio={client} nowMonth={nowMonth} />
-        <Projects projects={client.projects} />
-        <Experience experience={client.experience} />
+        <Education education={client.education} certifications={client.certifications} />
+        <Skills skills={client.skills} evidence={skillEvidence} />
         <GitHub stats={githubStats} />
         <LeetCode stats={leetcodeStats} />
-        <Skills skills={client.skills} evidence={skillEvidence} />
-        <Education education={client.education} certifications={client.certifications} />
-        <Testimonials testimonials={portfolio.testimonials} />
-        <Writing {...homePosts(portfolio.writing)} />
         <Contact profile={portfolio.profile} />
 
-        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline py-10">
-          <p className="font-mono text-xs text-muted">
-            Built with Next.js. The chatbot drives the page — that part was the fun bit.
-          </p>
-          <Link
-            href="/how-it-works"
-            className="font-mono text-xs uppercase tracking-widest text-accent hover:underline"
-          >
-            how it works →
-          </Link>
-        </footer>
+        <FooterAsk socials={socialLinks(portfolio.profile)} />
       </SiteShell>
     </>
   );

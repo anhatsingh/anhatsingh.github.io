@@ -120,7 +120,7 @@ export function TourButton() {
           translucent fill would let the sweeping arc show through the middle of
           the button instead of only around its edge.
         */
-        className="relative inline-flex items-center gap-1.5 rounded-[calc(var(--radius)-2px)] bg-[color-mix(in_srgb,var(--invite)_10%,var(--bg))] px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-invite transition-colors hover:bg-[color-mix(in_srgb,var(--invite)_22%,var(--bg))] disabled:opacity-40"
+        className="relative inline-flex items-center gap-1.5 rounded-[calc(var(--radius)-2px)] bg-[color-mix(in_srgb,var(--invite)_10%,var(--bg))] px-2 py-1.5 sm:px-3 font-mono text-[11px] uppercase tracking-widest text-invite transition-colors hover:bg-[color-mix(in_srgb,var(--invite)_22%,var(--bg))] disabled:opacity-40"
       >
         <span aria-hidden="true">↝</span>
         <span className="hidden sm:inline">Show me around</span>

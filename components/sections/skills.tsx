@@ -99,7 +99,7 @@ export function Skills({
   for (const list of grouped.values()) list.sort((a, b) => (evidence[b.slug] ?? 0) - (evidence[a.slug] ?? 0));
 
   return (
-    <Section id="skills" eyebrow="05 — Skills" title="What I work with">
+    <Section id="skills" size="minor" title="What I work with">
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {[...grouped.entries()].map(([category, items]) => (
           <div key={category} className="min-w-0">

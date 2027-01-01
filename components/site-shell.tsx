@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { ResumeButton } from "@/components/chat/resume-button";
 import { TalkButton } from "@/components/chat/talk-button";
 import { TourButton } from "@/components/chat/tour-button";
@@ -11,20 +12,60 @@ import { resumeLinks } from "@/lib/resume";
 import type { SectionId } from "@/lib/content/types";
 
 /*
-  The header lists FOUR sections, not every navigable one.
+  The header lists FOUR sections, named for what they hold.
 
-  Every section the chatbot can reach used to appear here, which meant nine
-  links competing with the one control that matters — Download CV. A visitor
-  scanning a portfolio wants the work, the history, and a way to get in touch;
-  the rest they'll find by scrolling, and the chatbot can jump to any of them
-  on request regardless of whether it's listed.
+  "Work" used to sit next to "Experience" and sounded like the same thing (it
+  went to college projects). Now the four are the recruiter's questions: what
+  did he build, where has he worked, what has he written, how do I reach him.
+  The chatbot can still jump to any section whether or not it is listed.
 */
 const HEADER_LINKS: Array<{ id: SectionId; label: string }> = [
-  { id: "about", label: "About" },
-  { id: "projects", label: "Work" },
+  { id: "projects", label: "Systems" },
   { id: "experience", label: "Experience" },
+  { id: "writing", label: "Writing" },
   { id: "contact", label: "Contact" },
 ];
+
+/*
+  How far down the page the reader is, as a 2px line under the header.
+
+  Written straight to the element's transform rather than through state: a
+  re-render of the header on every scroll frame would cost more than the line
+  is worth. scaleX, not width, so it never triggers layout.
+*/
+function ReadingProgress() {
+  const bar = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const el = document.documentElement;
+      const max = el.scrollHeight - el.clientHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+      if (bar.current) bar.current.style.transform = `scaleX(${p})`;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <span
+      ref={bar}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 origin-left scale-x-0 bg-accent"
+    />
+  );
+}
 
 /*
   Page chrome + the split-layout mechanics.
@@ -36,12 +77,15 @@ const HEADER_LINKS: Array<{ id: SectionId; label: string }> = [
 */
 
 function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
-  const { focusedSection, clearFocus } = useUIControl();
+  const { focusedSection, visibleSection, clearFocus } = useUIControl();
+  // The chatbot's focus wins; otherwise whichever section fills the screen.
+  const current = focusedSection ?? visibleSection;
   const resume = resumeLinks(resumeUrl);
 
   return (
     <header className="sticky top-0 z-30 border-b border-hairline bg-bg/80 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+      <ReadingProgress />
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <a href="#hero" className="font-mono text-sm tracking-tight text-text hover:text-accent">
           {name.toLowerCase().replace(/\s+/g, "")}
           <span className="text-accent">.</span>
@@ -72,23 +116,19 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
                 });
                 history.replaceState(null, "", `#${link.id}`);
               }}
-              className={`font-mono text-xs uppercase tracking-widest transition-colors hover:text-accent ${
-                focusedSection === link.id ? "text-accent" : "text-muted"
+              aria-current={current === link.id ? "location" : undefined}
+              className={`relative py-1 font-mono text-xs uppercase tracking-widest transition-colors hover:text-accent ${
+                current === link.id
+                  ? "text-text after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-accent"
+                  : "text-muted"
               }`}
             >
               {link.label}
             </a>
           ))}
-          {/* A page, not a section, so a plain link and no smooth scroll. */}
-          <Link
-            href="/blog"
-            className="font-mono text-xs uppercase tracking-widest text-muted transition-colors hover:text-accent"
-          >
-            Blog
-          </Link>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/*
             Theme first, and away from the rest.
 
@@ -126,16 +166,16 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
             the visitor needs. See components/chat/resume-button.tsx.
           */}
           {resume && (
-            <ResumeButton className="inline-flex items-center gap-1.5 rounded-[var(--radius)] bg-accent px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-accent-ink transition-opacity hover:opacity-90">
+            <ResumeButton className="inline-flex items-center gap-1.5 rounded-[var(--radius)] bg-accent px-2 py-1.5 font-mono text-[11px] sm:px-3 uppercase tracking-widest text-accent-ink transition-opacity hover:opacity-90">
               <DownloadIcon className="h-3 w-3" />
               <span className="hidden sm:inline">Download CV</span>
               <span className="sm:hidden">CV</span>
             </ResumeButton>
           )}
 
-          {/* The tour was reachable only from inside the chat, which is the
-              step most visitors skip. Outlined and quiet — it sits beside the
-              CV without competing with it. */}
+          {/* The tour stays in the header on purpose: it is the quickest way
+              to see what this site does, and most visitors never open the chat
+              to find the suggestion there. */}
           <TourButton />
 
           {/* Rightmost: the chat is the thing this site does that others
