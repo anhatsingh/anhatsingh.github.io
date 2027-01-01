@@ -80,6 +80,16 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
+/*
+  Every page is rendered per request, because the layout reads the session
+  cookie below. Said outright so Next doesn't have to infer it. Left to infer,
+  it only notices the cookie read when the build prerenders a page. A detail
+  route whose generateStaticParams was empty at build time (no posts yet)
+  therefore got marked static, and the first page published after that deploy
+  failed at runtime with DYNAMIC_SERVER_USAGE.
+*/
+export const dynamic = "force-dynamic";
+
 export const viewport: Viewport = {
   // Both entries so the browser chrome matches whichever theme is active.
   themeColor: [
