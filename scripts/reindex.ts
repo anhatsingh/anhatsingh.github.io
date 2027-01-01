@@ -34,7 +34,12 @@ async function main() {
     ...p.education.map((x) => ["education", x.slug, x.degree, x.body] as const),
     ...p.certifications.map((x) => ["certifications", x.slug, x.name, x.body] as const),
     ...p.writing.map((w) => ["posts", w.slug, w.title, w.body] as const),
-  ].filter(([, , , body]) => body.length > 0);
+  ].filter(
+    ([type, slug, , body]) =>
+      body.length > 0 ||
+      // A degree's courses are indexed with it, even when it has no write-up.
+      (type === "education" && (p.education.find((e) => e.slug === slug)?.courseCount ?? 0) > 0),
+  );
 
   if (!targets.length) {
     console.log("\nNothing to index — no entity has a body yet.\n");

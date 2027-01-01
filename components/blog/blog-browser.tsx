@@ -217,7 +217,11 @@ export function BlogBrowser({ cards, roles = [] }: { cards: BlogCard[]; roles?: 
           ? options.sort((a, b) => b.slug.localeCompare(a.slug))
           : key === "format"
             ? FORMATS.map((f) => options.find((o) => o.slug === f.slug)!).filter((o) => o.total > 0)
-            : options.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+            : key === "series"
+              ? // Alphabetical: series are named "Product: angle", so this keeps
+                // each product's series together.
+                options.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
+              : options.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
     }
     return out;
   }, [cards, s, bodyHits]);
@@ -225,8 +229,21 @@ export function BlogBrowser({ cards, roles = [] }: { cards: BlogCard[]; roles?: 
   const shown = useMemo(() => {
     const list = cards.filter((c) => matches(c, s, bodyHits));
     const date = (c: BlogCard) => c.publishedAt ?? "";
+    /*
+      Inside a series filter, oldest and newest follow the part number first
+      and the date second: parts are often published on the same day, or out
+      of order, and "oldest" should read a series from part 1.
+    */
+    const inSeries = s.series.length > 0;
+    const part = (c: BlogCard) => c.seriesOrder ?? Number.MAX_SAFE_INTEGER;
+    const byPart = (a: BlogCard, b: BlogCard) =>
+      (a.series ?? "").localeCompare(b.series ?? "") || part(a) - part(b) || date(a).localeCompare(date(b));
     return list.sort((a, b) =>
-      s.sort === "old"
+      inSeries && s.sort === "old"
+        ? byPart(a, b)
+        : inSeries && s.sort === "new"
+          ? byPart(b, a)
+          : s.sort === "old"
         ? date(a).localeCompare(date(b))
         : s.sort === "long"
           ? b.readingMinutes - a.readingMinutes
@@ -246,7 +263,12 @@ export function BlogBrowser({ cards, roles = [] }: { cards: BlogCard[]; roles?: 
   const featured = !filtering && s.view === "grid" && s.sort === "new" ? shown.filter((c) => c.featured) : [];
   const rest = featured.length ? shown.filter((c) => !c.featured) : shown;
 
+  /*
+    Year is a dropdown like the rest. As seven chips it took most of the row
+    and pushed the layout and sort controls onto a second line.
+  */
   const DROPDOWNS: Array<{ key: FacetKey; label: string }> = [
+    { key: "year", label: "Year" },
     { key: "experience", label: "Role" },
     { key: "projects", label: "Project" },
     { key: "series", label: "Series" },
@@ -268,14 +290,6 @@ export function BlogBrowser({ cards, roles = [] }: { cards: BlogCard[]; roles?: 
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
-          {facets.year.map((o) => (
-            <Chip key={o.slug} on={s.year.includes(o.slug)} count={o.count} onClick={() => toggle("year", o.slug)}>
-              {o.label}
-            </Chip>
-          ))}
-
-          <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-hairline sm:block" />
-
           {DROPDOWNS.filter((d) => facets[d.key].length > 0).map((d) => (
             <div key={d.key} className="relative">
               <button
@@ -353,31 +367,37 @@ export function BlogBrowser({ cards, roles = [] }: { cards: BlogCard[]; roles?: 
 
         {/* Skills are the largest facet, so they get their own line with the busiest first. */}
         {facets.skills.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 font-mono text-[11px] uppercase tracking-widest text-muted">Skills</span>
-            {(showAllSkills
-              ? facets.skills
-              : facets.skills.filter((o, i) => i < 14 || s.skills.includes(o.slug))
-            ).map((o) => (
-              <Chip
-                key={o.slug}
-                small
-                on={s.skills.includes(o.slug)}
-                count={o.count}
-                onClick={() => toggle("skills", o.slug)}
-              >
-                {o.label}
-              </Chip>
-            ))}
-            {facets.skills.length > 14 && (
-              <button
-                type="button"
-                onClick={() => setShowAllSkills((v) => !v)}
-                className="px-2 font-mono text-[11px] uppercase tracking-widest text-accent hover:underline"
-              >
-                {showAllSkills ? "fewer" : `+${facets.skills.length - 14} more`}
-              </button>
-            )}
+          /*
+            One line until opened: the chips that fit, fading out at the edge,
+            with "more" pinned at the end so it is never the chip that falls
+            off. Selected skills come first so a choice never hides.
+          */
+          <div className="flex items-start gap-1.5">
+            <span className="mr-1 shrink-0 pt-1 font-mono text-[11px] uppercase tracking-widest text-muted">Skills</span>
+            <div
+              className={`flex min-w-0 flex-1 gap-1.5 ${
+                showAllSkills
+                  ? "flex-wrap"
+                  : "flex-nowrap overflow-hidden [mask-image:linear-gradient(to_right,black_88%,transparent)]"
+              }`}
+            >
+              {[...facets.skills]
+                .sort((a, b) => Number(s.skills.includes(b.slug)) - Number(s.skills.includes(a.slug)))
+                .map((o) => (
+                  <span key={o.slug} className="shrink-0">
+                    <Chip small on={s.skills.includes(o.slug)} count={o.count} onClick={() => toggle("skills", o.slug)}>
+                      {o.label}
+                    </Chip>
+                  </span>
+                ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllSkills((v) => !v)}
+              className="shrink-0 px-2 pt-1 font-mono text-[11px] uppercase tracking-widest text-accent hover:underline"
+            >
+              {showAllSkills ? "fewer" : `all ${facets.skills.length}`}
+            </button>
           </div>
         )}
       </div>

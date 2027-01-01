@@ -89,7 +89,7 @@ export function Projects({ projects, systems }: { projects: Project[]; systems: 
                 {featured.series.map((s) => (
                   <li key={s.href}>
                     <Link href={s.href} className="group inline-flex items-baseline gap-2 text-accent">
-                      <span className="group-hover:underline">{s.name}</span>
+                      <span className="group-hover:underline">{s.label}</span>
                       <span className="font-mono text-[11px] tabular-nums text-muted">{s.posts}</span>
                       <span aria-hidden="true">→</span>
                     </Link>
@@ -125,24 +125,39 @@ export function Projects({ projects, systems }: { projects: Project[]; systems: 
             <span className="text-right">Write-ups</span>
           </li>
           {rest.map((s) => (
-            <li key={s.key}>
-              <Link
-                href={s.href}
-                className="group grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[minmax(0,1fr)_10rem_5rem_6rem] md:items-baseline"
-              >
-                <span className="min-w-0">
-                  <span className="font-medium text-text group-hover:text-accent">{s.name}</span>
+            /*
+              Not one link per row any more: each series is its own link, so
+              "how it works" and "building it" are one click from the homepage
+              rather than two. The name opens the explainer.
+            */
+            <li
+              key={s.key}
+              className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[minmax(0,1fr)_10rem_5rem_6rem] md:items-baseline"
+            >
+              <div className="min-w-0">
+                <p>
+                  <Link href={s.href} className="font-medium text-text hover:text-accent hover:underline">
+                    {s.name}
+                  </Link>
                   <span className="text-muted"> · {s.line}</span>
-                </span>
-                <span className="font-mono text-xs text-muted md:font-sans md:text-sm">
-                  {s.where}
-                  <span className="md:hidden"> · {s.years} · {s.posts} write-ups →</span>
-                </span>
-                <span className="hidden font-mono text-xs tabular-nums text-muted md:block">{s.years}</span>
-                <span className="hidden text-right font-mono text-xs tabular-nums text-accent md:block">
-                  {s.posts} →
-                </span>
-              </Link>
+                </p>
+                <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  {s.series.map((x) => (
+                    <li key={x.href}>
+                      <Link href={x.href} className="group inline-flex items-baseline gap-1 text-accent">
+                        <span className="group-hover:underline">{x.label}</span>
+                        <span className="font-mono text-[10px] tabular-nums text-muted">{x.posts}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <span className="font-mono text-xs text-muted md:font-sans md:text-sm">
+                {s.where}
+                <span className="md:hidden"> · {s.years} · {s.posts} write-ups</span>
+              </span>
+              <span className="hidden font-mono text-xs tabular-nums text-muted md:block">{s.years}</span>
+              <span className="hidden text-right font-mono text-xs tabular-nums text-muted md:block">{s.posts}</span>
             </li>
           ))}
         </ul>

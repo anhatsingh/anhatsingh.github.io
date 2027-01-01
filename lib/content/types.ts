@@ -199,6 +199,8 @@ export interface Education {
   body: Block[];
   showInBlogList: boolean;
   heroImageUrl?: string;
+  /** Courses on the transcript that the site shows. A degree with any has a page. */
+  courseCount?: number;
 }
 
 export interface Certification {

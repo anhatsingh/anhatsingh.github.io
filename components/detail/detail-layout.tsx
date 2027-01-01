@@ -200,6 +200,7 @@ export function DetailLayout({
   posts = [],
   post,
   children,
+  emptyNote = true,
 }: {
   view: DetailView;
   posts?: Writing[];
@@ -207,6 +208,8 @@ export function DetailLayout({
   post?: PostContext;
   /** Extra content between the body and related posts — skill evidence, etc. */
   children?: React.ReactNode;
+  /** The "no write-up yet" line. Off where the children are the page, as with a degree's coursework. */
+  emptyNote?: boolean;
 }) {
   const hasBody = view.body.length > 0;
 
@@ -377,7 +380,7 @@ export function DetailLayout({
                 </div>
               </PassageHighlight>
             </ReadingSurface>
-          ) : (
+          ) : !emptyNote ? null : (
             // Honest rather than blank: the page exists because it's linked
             // from the homepage, and a structured summary is still useful.
             <p className="mt-10 text-sm text-muted">

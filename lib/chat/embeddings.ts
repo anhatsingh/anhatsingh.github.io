@@ -3,6 +3,7 @@ import { embed, embedMany } from "ai";
 import { blocksToPlainText, type Block } from "@/lib/content/blocks";
 import { getServiceClient } from "@/lib/supabase/server";
 import { entityPath, type EntityType } from "@/lib/content/types";
+import { courseText } from "@/lib/content/course-text";
 
 /*
   Embedding and retrieval for long-form bodies.
@@ -72,6 +73,31 @@ export function chunkText(text: string, targetChars = TARGET_CHUNK_CHARS): strin
   return chunks;
 }
 
+async function courseworkText(db: NonNullable<ReturnType<typeof getServiceClient>>, educationSlug: string) {
+  const { data, error } = await db
+    .from("courses")
+    .select("code, title, term, category, summary, syllabus")
+    .eq("education_slug", educationSlug)
+    .eq("shown_on_site", true)
+    .order("term_start")
+    .order("sort_order");
+  if (error) throw new Error(`courses: ${error.message}`);
+  // One paragraph per course, so a chunk is always whole courses where it can be.
+  return (data ?? [])
+    .map((r) =>
+      courseText({
+        code: r.code,
+        title: r.title,
+        term: r.term,
+        category: r.category ?? undefined,
+        summary: r.summary ?? undefined,
+        syllabus: Array.isArray(r.syllabus) ? r.syllabus : [],
+      }),
+    )
+    .map((t) => `Course: ${t}`)
+    .join("\n\n");
+}
+
 /**
  * Re-embeds one entity. Fire-and-forget from saveRow — never awaited, never
  * throws, because a failure to index must not fail a save.
@@ -90,7 +116,11 @@ export async function reindexEntity(
     // the old tail chunks behind, and the bot would quote deleted text.
     await db.from("content_chunks").delete().match({ source_type: sourceType, source_slug: sourceSlug });
 
-    const text = blocksToPlainText(body);
+    let text = blocksToPlainText(body);
+    // A degree's courses and their syllabi are indexed with it, so the chatbot
+    // and the resume drafter can answer "has he studied X?" and link the
+    // degree's page. Only what the site shows: RLS-hidden papers stay out.
+    if (sourceType === "education") text = [text, await courseworkText(db, sourceSlug)].filter(Boolean).join("\n\n");
     if (!text.trim()) return;
 
     // Every chunk is prefixed with what it's from. Without it a retrieved

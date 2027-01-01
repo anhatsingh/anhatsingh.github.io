@@ -4,6 +4,8 @@ import { DetailLayout } from "@/components/detail/detail-layout";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getDetail, getRelatedPosts, getSlugs } from "@/lib/content/entities";
 import { detailJsonLd, detailMetadata } from "@/lib/content/detail-meta";
+import { getCoursesFor } from "@/lib/content/courses";
+import { Coursework } from "@/components/detail/coursework";
 
 // Matches the homepage. Out-of-band database edits surface within a minute.
 export const revalidate = 60;
@@ -31,12 +33,14 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   // no is_published check to forget.
   if (!view) notFound();
 
-  const posts = await getRelatedPosts("education", slug);
+  const [posts, courses] = await Promise.all([getRelatedPosts("education", slug), getCoursesFor(slug)]);
 
   return (
     <>
       <JsonLd data={detailJsonLd(view)} />
-      <DetailLayout view={view} posts={posts}></DetailLayout>
+      <DetailLayout view={view} posts={posts} emptyNote={courses.length === 0}>
+        <Coursework courses={courses} />
+      </DetailLayout>
     </>
   );
 }

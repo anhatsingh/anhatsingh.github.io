@@ -147,6 +147,54 @@ create table if not exists education (
   updated_at  timestamptz not null default now()
 );
 
+-- ---------------------------------------------------------------------
+-- Courses: what each degree actually covered
+-- ---------------------------------------------------------------------
+--
+-- One row per course on a transcript, with the syllabus as published by the
+-- institution. It gives the chatbot and the resume drafter the substance of a
+-- degree ("has he studied reinforcement learning?"), not just its name.
+--
+-- Syllabi are copied from the institution's own pages. For IIT Madras that is
+-- the course page as it stands today, which may differ a little from the term
+-- it was taken; source_note says so. The grades are deliberately not here:
+-- they live in course_grades, which has no public policy at all.
+create table if not exists courses (
+  id             uuid primary key default gen_random_uuid(),
+  slug           text not null unique,
+  education_slug text not null references education(slug) on update cascade on delete cascade,
+  code           text not null,
+  title          text not null,
+  -- The term as the transcript prints it ("May 2021"), and a date to sort by.
+  term           text not null,
+  term_start     date not null,
+  credits        numeric(4,1),
+  -- IITM's level (Foundation, Diploma, ...) or GNDU's semester.
+  category       text,
+  summary        text,
+  -- [{ "heading": "Week 1", "topics": "..." }], in the institution's order.
+  syllabus       jsonb not null default '[]'::jsonb,
+  source_url     text,
+  source_note    text,
+  -- Compulsory non-technical papers are kept for completeness but not shown.
+  shown_on_site  boolean not null default true,
+  sort_order     int not null default 0,
+  updated_at     timestamptz not null default now()
+);
+
+alter table courses enable row level security;
+drop policy if exists "public read courses" on courses;
+create policy "public read courses" on courses
+  for select to anon, authenticated using (shown_on_site);
+create index if not exists courses_education_idx on courses (education_slug, term_start);
+
+create table if not exists course_grades (
+  course_slug text primary key references courses(slug) on update cascade on delete cascade,
+  grade       text not null
+);
+-- RLS on with no policy: only the service role can read grades.
+alter table course_grades enable row level security;
+
 create table if not exists certifications (
   id             uuid primary key default gen_random_uuid(),
   slug           text not null unique,

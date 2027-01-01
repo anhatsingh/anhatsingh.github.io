@@ -4,7 +4,9 @@ import Link from "next/link";
 import { Section } from "./section";
 
 /*
-  A shelf of series, not the six newest posts.
+  A shelf of series, not the six newest posts. The way to every post is a
+  full-width button under the shelf, not a small link in the corner: six
+  cards out of 29 series is a sample, and the heading alone undersold that.
 
   The six newest were all dated within four days of each other, so 229 posts
   read like a batch published last week. The series are the better map: 24
@@ -36,7 +38,7 @@ export function Writing({
       title="Things I've written"
       aside={
         <Link href="/blog" className="text-accent hover:underline">
-          All {totalPosts} posts · {totalSeries} series →
+          All {totalPosts} posts →
         </Link>
       }
     >
@@ -70,6 +72,16 @@ export function Writing({
           </li>
         ))}
       </ul>
+
+      <Link
+        href="/blog"
+        className="group mt-6 flex flex-col items-center justify-between gap-2 rounded-[var(--radius)] bg-accent px-6 py-5 text-accent-ink transition-opacity hover:opacity-90 sm:flex-row"
+      >
+        <span className="font-display text-2xl leading-tight">Read all {totalPosts} posts</span>
+        <span className="font-mono text-xs uppercase tracking-widest">
+          {totalSeries} series · search and filter <span aria-hidden="true">→</span>
+        </span>
+      </Link>
     </Section>
   );
 }

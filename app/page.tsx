@@ -167,12 +167,31 @@ export default async function HomePage() {
   const listed = portfolio.writing.filter((w) => w.showInBlogList && (w.externalUrl || w.hasBody));
   const systems = buildSystems(portfolio.writing, seriesSlug);
 
-  // The six biggest series, each opening on its first part.
+  /*
+    One "how it works" series per flagship product, in this order. It used to
+    be the six biggest series, which put two VentaWiz series and two DV-Auth
+    series side by side and left Refractiv and this site off the page. The
+    explainer is the right door for a first visit; the rest are a click away
+    on each system. A series with no published posts drops out, and the
+    biggest remaining ones fill the gap.
+  */
+  const SHELF = [
+    "VentaWiz: how it works",
+    "AI Analyst: how it works",
+    "DV-Auth: how it works",
+    "VentaHub: how it works",
+    "Refractiv: how it works",
+    "This site: how it works",
+  ];
   const bySeries = new Map<string, typeof listed>();
   for (const w of listed) if (w.series) bySeries.set(w.series, [...(bySeries.get(w.series) ?? []), w]);
-  const shelf: SeriesShelfItem[] = [...bySeries.entries()]
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+  const chosen = SHELF.filter((name) => bySeries.has(name));
+  const fill = [...bySeries.keys()]
+    .filter((name) => !chosen.includes(name) && !chosen.some((c) => c.split(":")[0] === name.split(":")[0]))
+    .sort((a, b) => bySeries.get(b)!.length - bySeries.get(a)!.length);
+  const shelf: SeriesShelfItem[] = [...chosen, ...fill]
     .slice(0, 6)
+    .map((name) => [name, bySeries.get(name)!] as const)
     .map(([name, posts]) => {
       const first = [...posts].sort(
         (a, b) =>

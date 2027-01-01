@@ -2,6 +2,8 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { formatPostDate } from "@/lib/format";
 import { CONTENT_TAG, getSitePortfolio, getWritingBodies, getWritingBody } from "./index";
+import { getCourses } from "./courses";
+import { coursePath } from "./course-view";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
 import { splitProse } from "./prose";
 import { tableOfContents, type TocEntry } from "./toc";
@@ -183,7 +185,9 @@ export function educationHasPage(e: Education): boolean {
   // Optional-chained: a database that has not run the migration yet returns
   // rows with no body at all, and the site should degrade to "no page" rather
   // than throwing on every render.
-  return Boolean(e.body?.length);
+  // A degree with courses has a page even with no write-up: the coursework
+  // is the page.
+  return Boolean(e.body?.length) || (e.courseCount ?? 0) > 0;
 }
 
 function educationView(e: Education): DetailView {
@@ -642,5 +646,9 @@ export async function getAllDetailPaths(): Promise<string[]> {
     ...p.certifications.map((x) => entityPath("certifications", x.slug)),
     // External-only posts have no page here, so they don't belong in the sitemap.
     ...p.writing.filter((w) => w.hasBody).map((w) => entityPath("posts", w.slug)),
+    // Each course of a degree that has a page.
+    ...(await getCourses())
+      .filter((c) => p.education.some((e) => e.slug === c.educationSlug && educationHasPage(e)))
+      .map(coursePath),
   ];
 }

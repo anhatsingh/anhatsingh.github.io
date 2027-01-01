@@ -150,7 +150,8 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
       db.from("experience").select("*").order("sort_order", { ascending: true }),
       db.from("projects").select("*").order("sort_order", { ascending: true }),
       db.from("skills").select("*").order("sort_order", { ascending: true }),
-      db.from("education").select("*").order("sort_order", { ascending: true }),
+      // With a count of its courses, which decides whether a degree has a page.
+      db.from("education").select("*, courses(count)").order("sort_order", { ascending: true }),
       db.from("certifications").select("*").order("sort_order", { ascending: true }),
       db.from("testimonials").select("*").order("sort_order", { ascending: true }),
       // Newest first everywhere a list of posts appears; sort_order only breaks ties.
@@ -218,6 +219,7 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
       summary: (r.summary as string) ?? "",
       highlights: (r.highlights as string[]) ?? [],
       tech: (r.tech as string[]) ?? [],
+      courseCount: Number((r.courses as Array<{ count: number }> | undefined)?.[0]?.count ?? 0),
       ...detailFields(r),
     })) as Education[],
     certifications: (certifications.data ?? []).map((r) => ({
