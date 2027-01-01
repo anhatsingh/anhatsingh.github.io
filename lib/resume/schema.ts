@@ -74,7 +74,9 @@ export const resumeSchema = z.object({
     github: z.string().max(200).nullable().describe("Bare host+path, no scheme. Null if unknown."),
   }),
 
-  summary: richTextSchema.describe(
+  // Its own limit, above the 50 words asked for: a structured-output cap stops
+  // the model mid-word, so the cap must never be the thing that ends it.
+  summary: richTextSchema.extend({ text: z.string().min(1).max(600) }).describe(
     "Two or three sentences positioning him for THIS role, drawn only from real material.",
   ),
 

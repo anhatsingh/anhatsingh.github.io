@@ -70,6 +70,8 @@ function skillVocabulary(portfolio: Portfolio): Set<string> {
   return vocab;
 }
 
+const MAX_SKILLS = 40;
+
 export function skillsFromRecord(
   skills: Resume["skills"],
   portfolio: Portfolio,
@@ -101,10 +103,22 @@ export function skillsFromRecord(
           seen.add(k);
           return true;
         });
-      return { label: g.label, items: items.join(", ") };
+      return { label: g.label, items: items };
     })
-    .filter((g) => g.items);
-  return { skills: kept, dropped };
+    .filter((g) => g.items.length);
+  /*
+    A shortlist, not an inventory: at most MAX_SKILLS items, trimmed from the
+    end of the longest group, so every group keeps its most relevant items.
+    The "Practices" line holds ATS terms and is capped on its own.
+  */
+  for (const g of kept) if (/practice/i.test(g.label) && g.items.length > 8) dropped.push(...g.items.splice(8));
+  const total = () => kept.reduce((n, g) => n + g.items.length, 0);
+  while (total() > MAX_SKILLS) {
+    const longest = kept.filter((g) => !/practice/i.test(g.label)).sort((a, b) => b.items.length - a.items.length)[0];
+    if (!longest || longest.items.length <= 2) break;
+    dropped.push(longest.items.pop()!);
+  }
+  return { skills: kept.map((g) => ({ label: g.label, items: g.items.join(", ") })), dropped };
 }
 
 /** The row an entry's bullets cite, e.g. "experience:my-slug". */
@@ -243,8 +257,27 @@ export async function finaliseResume(
   const titles = new Map((await getCourses()).map((c) => [norm(c.title), c.title]));
   const coursework = [...new Set((resume.coursework ?? []).map((t) => titles.get(norm(t))).filter((t): t is string => !!t))];
   for (const t of resume.coursework ?? []) if (!titles.has(norm(t))) dropped.push(`course: ${t}`);
+  // One bold phrase per bullet, whatever the model sent: bold is for scanning.
+  const oneBold = <T extends { bullets: Array<{ emphasise?: string[] }> }>(e: T): T => ({
+    ...e,
+    bullets: e.bullets.map((b) => ({ ...b, emphasise: (b.emphasise ?? []).slice(0, 1) })),
+  });
+  // A summary that stops mid-sentence is cut back to its last whole sentence.
+  const summaryText = resume.summary.text.trim();
+  // Near a length cap it was stopped, so the tail is cut; otherwise it only
+  // lacks the full stop.
+  const clipped = summaryText.length >= 390;
+  const whole = /[.!?]$/.test(summaryText)
+    ? summaryText
+    : clipped
+      ? summaryText.slice(0, summaryText.search(/[.!?][^.!?]*$/) + 1) || summaryText
+      : `${summaryText.replace(/[,;:\s]+$/, "")}.`;
+  const summary = { ...resume.summary, text: whole, emphasise: (resume.summary.emphasise ?? []).filter((p) => whole.includes(p)) };
   let out: Resume = {
     ...resume,
+    summary,
+    experience: resume.experience.map(oneBold),
+    projects: resume.projects.map(oneBold),
     coursework,
     header: headerFromRecord(portfolio, resume.header),
     education: education.length ? education : resume.education,

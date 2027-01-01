@@ -87,10 +87,12 @@ export function Education({
                       A link only where there is a page. Education is the one
                       type where a published row may have none — see
                       educationHasPage — and a link to a 404 is worse than a
-                      heading that stays a heading.
+                      heading that stays a heading. Same test as that
+                      predicate (a write-up or courses); this file is a client
+                      component, so it is spelled out rather than imported.
                     */}
                     <h4 className="font-medium leading-snug">
-                      {e.body?.length ? (
+                      {e.body?.length || (e.courseCount ?? 0) > 0 ? (
                         <Link href={entityPath("education", e.slug)} className="transition-colors hover:text-accent">
                           {e.field ? `${e.degree.split(" - ").at(-1)}, ${e.field}` : e.degree}
                         </Link>

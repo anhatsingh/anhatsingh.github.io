@@ -279,7 +279,7 @@ const cachedSitePortfolio = unstable_cache(
     if (!full) throw new Error("Supabase returned no profile");
     return { ...full, writing: full.writing.map((w) => ({ ...w, body: [] })) };
   },
-  ["site-portfolio-v1"],
+  ["site-portfolio-v2"],
   { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
 );
 
