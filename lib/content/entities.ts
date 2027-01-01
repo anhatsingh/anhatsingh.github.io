@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { formatPostDate } from "@/lib/format";
 import { getPortfolio } from "./index";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
 import { getPublicClient } from "@/lib/supabase/server";
@@ -233,7 +234,7 @@ function postView(w: Writing): DetailView {
     heroImageUrl: w.heroImageUrl ?? w.imageUrl,
     showInBlogList: w.showInBlogList,
     meta: [
-      ...(w.publishedAt ? [{ label: "published", value: w.publishedAt }] : []),
+      ...(w.publishedAt ? [{ label: "published", value: formatPostDate(w.publishedAt) }] : []),
       ...(w.externalUrl ? [{ label: "original", value: w.source ?? "Read there", href: w.externalUrl }] : []),
     ],
     tech: [],

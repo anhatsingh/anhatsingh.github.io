@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { tokenizeInline, type InlineToken } from "@/lib/content/inline";
 
 /*
   Renders the small subset of markdown that text blocks allow: bold, italic,
@@ -10,66 +11,45 @@ import type { ReactNode } from "react";
   this schema deliberately doesn't accept.
 
   It builds React elements directly, so nothing ever reaches
-  dangerouslySetInnerHTML and no sanitiser is needed.
+  dangerouslySetInnerHTML and no sanitiser is needed. The tokenizer lives in
+  lib/content/inline.ts, shared with the admin's rich text editor.
 */
 
-// Ordered by precedence: code first, so `**not bold**` inside backticks stays literal.
-const PATTERN = /(`[^`]+`)|(\[[^\]]+\]\([^)\s]+\))|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(_[^_]+_)/g;
-
-function renderSegment(segment: string, key: number): ReactNode {
-  if (segment.startsWith("`") && segment.endsWith("`")) {
-    return (
-      <code
-        key={key}
-        className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[0.9em] text-accent"
-      >
-        {segment.slice(1, -1)}
-      </code>
-    );
-  }
-
-  if (segment.startsWith("[")) {
-    const match = segment.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
-    if (match) {
-      const [, label, href] = match;
+function renderToken(token: InlineToken, key: number): ReactNode {
+  switch (token.kind) {
+    case "text":
+      return token.text;
+    case "code":
+      return (
+        <code key={key} className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[0.9em] text-accent">
+          {token.text}
+        </code>
+      );
+    case "link": {
       // Only http(s) — a javascript: or data: href in admin-authored text would
       // still be a self-inflicted XSS, and there's no reason to allow it.
-      const safe = /^https?:\/\//i.test(href) || href.startsWith("/");
-      if (!safe) return <span key={key}>{label}</span>;
+      const safe = /^https?:\/\//i.test(token.href) || token.href.startsWith("/");
+      if (!safe) return <span key={key}>{token.text}</span>;
 
-      const external = href.startsWith("http");
+      const external = token.href.startsWith("http");
       return (
         <a
           key={key}
-          href={href}
+          href={token.href}
           {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           className="text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent"
         >
-          {label}
+          {token.text}
         </a>
       );
     }
+    case "bold":
+      return <strong key={key}>{token.text}</strong>;
+    case "italic":
+      return <em key={key}>{token.text}</em>;
   }
-
-  if (segment.startsWith("**")) return <strong key={key}>{segment.slice(2, -2)}</strong>;
-  if (segment.startsWith("*")) return <em key={key}>{segment.slice(1, -1)}</em>;
-  if (segment.startsWith("_")) return <em key={key}>{segment.slice(1, -1)}</em>;
-
-  return segment;
 }
 
 export function InlineMarkdown({ text }: { text: string }) {
-  const nodes: ReactNode[] = [];
-  let lastIndex = 0;
-  let key = 0;
-
-  for (const match of text.matchAll(PATTERN)) {
-    const start = match.index ?? 0;
-    if (start > lastIndex) nodes.push(text.slice(lastIndex, start));
-    nodes.push(renderSegment(match[0], key++));
-    lastIndex = start + match[0].length;
-  }
-  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
-
-  return <>{nodes}</>;
+  return <>{tokenizeInline(text).map(renderToken)}</>;
 }

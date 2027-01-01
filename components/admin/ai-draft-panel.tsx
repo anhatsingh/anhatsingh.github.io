@@ -26,12 +26,15 @@ export function AiDraftPanel({
   rowId,
   title,
   currentSummary,
+  onApplied,
 }: {
   entityType: EntityType;
   tableKey: string;
   rowId: string;
   title: string;
   currentSummary: string;
+  /** Called once a draft is written to the row, for screens that hold their own copy of it. */
+  onApplied?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -96,6 +99,7 @@ export function AiDraftPanel({
         return;
       }
       setPhase("done");
+      onApplied?.();
     });
   }
 

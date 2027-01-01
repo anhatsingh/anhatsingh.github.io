@@ -6,6 +6,7 @@ import { AiDraftPanel } from "./ai-draft-panel";
 import { GenerateButton } from "./generate-button";
 import { BlockEditor } from "./block-editor";
 import { ImageField } from "./image-field";
+import { InfoTip } from "./info-tip";
 import type { TableSpec } from "@/lib/admin/schema";
 import type { EntityType } from "@/lib/content/types";
 
@@ -88,13 +89,16 @@ export function RowForm({
         return (
           <div key={field.name}>
             <div className="flex items-baseline justify-between gap-3">
-              <label
-                htmlFor={`${spec.key}-${id ?? "new"}-${field.name}`}
-                className="block font-mono text-[11px] uppercase tracking-widest text-muted"
-              >
-                {field.label}
-                {field.required && <span className="text-accent"> *</span>}
-              </label>
+              <span className="flex items-center gap-2">
+                <label
+                  htmlFor={`${spec.key}-${id ?? "new"}-${field.name}`}
+                  className="block font-mono text-[11px] uppercase tracking-widest text-muted"
+                >
+                  {field.label}
+                  {field.required && <span className="text-accent"> *</span>}
+                </label>
+                {field.info && <InfoTip label={field.label} {...field.info} />}
+              </span>
 
               {field.generate && (
                 <GenerateButton

@@ -8,6 +8,7 @@ import { getBlogEntries, type BlogEntry } from "@/lib/content/entities";
 import { getPortfolio } from "@/lib/content";
 import { ENTITY_LABELS } from "@/lib/content/types";
 import { SITE_URL, absoluteUrl } from "@/lib/seo";
+import { formatPostDate } from "@/lib/format";
 
 export const revalidate = 60;
 
@@ -49,7 +50,7 @@ function EntryCard({ entry }: { entry: BlogEntry }) {
             <span className="text-accent">{ENTITY_LABELS[entry.type]}</span>
           )}
           {entry.source && <span className="text-accent">{entry.source}</span>}
-          {entry.publishedAt && <span>{entry.publishedAt}</span>}
+          {entry.publishedAt && <span>{formatPostDate(entry.publishedAt)}</span>}
           {!external && <span>{entry.readingMinutes} min</span>}
         </div>
 

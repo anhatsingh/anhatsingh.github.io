@@ -2,14 +2,19 @@
 
 import Image from "next/image";
 import { Highlightable, Section } from "./section";
-import { itemId, type Writing as WritingItem } from "@/lib/content/types";
+import { entityPath, itemId, type Writing as WritingItem } from "@/lib/content/types";
+import { formatPostDate } from "@/lib/format";
 
 /*
-  Writing entries are link cards only — title, summary, image, external URL.
-  There is deliberately no post body, no MDX pipeline and no detail route:
-  posts live on Medium (or wherever), and this section just points at them.
+  Writing entries are link cards: title, summary, image. A post hosted here
+  opens its own page under /blog; one that lives elsewhere links out.
+
+  Follows the same rules as the /blog index (getBlogEntries): an unlisted post
+  isn't shown, and neither is a hosted post with no body yet, which would be
+  a card that opens onto nothing.
 */
-export function Writing({ writing }: { writing: WritingItem[] }) {
+export function Writing({ writing: all }: { writing: WritingItem[] }) {
+  const writing = all.filter((w) => w.showInBlogList && (w.externalUrl || w.body.length > 0));
   if (!writing.length) return null;
 
   return (
@@ -18,15 +23,14 @@ export function Writing({ writing }: { writing: WritingItem[] }) {
         {writing.map((w) => (
           <Highlightable key={w.slug} itemId={itemId("writing", w.slug)}>
             <a
-              href={w.externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={w.externalUrl ?? entityPath("posts", w.slug)}
+              {...(w.externalUrl ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               className="group block overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface transition-colors hover:border-accent"
             >
-              {w.imageUrl && (
+              {(w.heroImageUrl ?? w.imageUrl) && (
                 <div className="relative aspect-[2/1] w-full overflow-hidden bg-elevated">
                   <Image
-                    src={w.imageUrl}
+                    src={(w.heroImageUrl ?? w.imageUrl)!}
                     alt=""
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
@@ -37,7 +41,7 @@ export function Writing({ writing }: { writing: WritingItem[] }) {
               <div className="p-5">
                 <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
                   {w.source && <span className="text-accent">{w.source}</span>}
-                  {w.publishedAt && <span>· {w.publishedAt}</span>}
+                  {w.publishedAt && <span>· {formatPostDate(w.publishedAt)}</span>}
                 </div>
                 <h3 className="mt-2 font-display text-xl group-hover:text-accent">{w.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{w.summary}</p>

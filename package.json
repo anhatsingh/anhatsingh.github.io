@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run verify:theme && tsx scripts/verify-boundaries.ts && tsx scripts/verify-blocks.ts && tsx scripts/verify-seo.ts && tsx scripts/verify-resume.ts && tsx scripts/verify-stats.ts && tsx scripts/verify-tools.ts && tsx scripts/verify-cache.ts && tsx scripts/verify-mcp.ts && tsx scripts/verify-analytics.ts && tsx scripts/verify-skills.ts && tsx scripts/verify-linkedin.ts && npm run verify:timeline && npm run verify:logos && npm run verify:graph && npm run verify:resume-pdf && npm run verify:schema && npm run verify:chat-render",
+    "verify": "npm run verify:theme && tsx scripts/verify-boundaries.ts && tsx scripts/verify-blocks.ts && tsx scripts/verify-post-doc.ts && tsx scripts/verify-seo.ts && tsx scripts/verify-resume.ts && tsx scripts/verify-stats.ts && tsx scripts/verify-tools.ts && tsx scripts/verify-cache.ts && tsx scripts/verify-mcp.ts && tsx scripts/verify-analytics.ts && tsx scripts/verify-skills.ts && tsx scripts/verify-linkedin.ts && npm run verify:timeline && npm run verify:logos && npm run verify:graph && npm run verify:resume-pdf && npm run verify:schema && npm run verify:chat-render",
     "verify:theme": "tsx scripts/verify-theme.ts",
     "eval": "tsx --env-file=.env.local scripts/eval-chat.ts",
     "check:env": "tsx scripts/check-env.ts",
@@ -22,7 +22,8 @@
     "verify:graph": "tsx scripts/verify-graph.ts",
     "verify:resume-pdf": "tsx scripts/verify-resume-pdf.ts",
     "verify:schema": "tsx scripts/verify-schema.ts",
-    "verify:chat-render": "tsx scripts/verify-chat-render.ts"
+    "verify:chat-render": "tsx scripts/verify-chat-render.ts",
+    "verify:post-doc": "tsx scripts/verify-post-doc.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.36",
@@ -30,6 +31,11 @@
     "@modelcontextprotocol/server": "^2.0.0",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.2",
+    "@tiptap/extension-code-block": "^3.35.4",
+    "@tiptap/extensions": "^3.35.4",
+    "@tiptap/pm": "^3.35.4",
+    "@tiptap/react": "^3.35.4",
+    "@tiptap/starter-kit": "^3.35.4",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "ai": "^7.0.58",

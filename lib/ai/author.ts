@@ -247,3 +247,46 @@ export async function generateShortSummary(
     return { ok: false, error: "Couldn't generate that. Try again in a moment." };
   }
 }
+
+/*
+  A post's summary, from its title and body.
+
+  Separate from the CV one above because it is a different kind of sentence:
+  this is the line under a post's title on /blog, in search results and in a
+  link preview, so it should make a reader want to open the post, not file it
+  on a timeline. The invention rule is the same.
+*/
+const POST_SUMMARY_PROMPT = `Write the summary for a blog post: one or two sentences shown under its title on the blog index, in search results and in link previews.
+
+Rules:
+- Use ONLY what the post says. Never invent results, numbers or claims it doesn't make.
+- Say what the post is about and what the reader will get from it. Specific beats clever.
+- 20-45 words, never more than 280 characters.
+- Plain and direct, in the post's own voice. No "In this post", no "Discover", no "dive into", no hype.
+- No hashtags, no emoji, no quotation marks around the whole thing.`;
+
+export interface PostSummarySource {
+  title: string;
+  /** The body as plain text (blocksToPlainText). */
+  text: string;
+}
+
+export async function generatePostSummary(source: PostSummarySource): Promise<ShortSummaryResult> {
+  const text = source.text.trim();
+  if (text.split(/\s+/).length < 40) {
+    return { ok: false, error: "Write a bit more of the post first (at least a paragraph or two)." };
+  }
+
+  try {
+    const { object } = await generateObject({
+      model: openai(MODEL),
+      schema: z.object({ text: z.string().min(1).max(320) }),
+      system: POST_SUMMARY_PROMPT,
+      // A long post is cut, not refused: the opening carries what it's about.
+      prompt: `Title: ${source.title.trim() || "(untitled)"}\n\nPost:\n${text.slice(0, 12000)}`,
+    });
+    return { ok: true, text: object.text.trim() };
+  } catch {
+    return { ok: false, error: "Couldn't generate that. Try again in a moment." };
+  }
+}

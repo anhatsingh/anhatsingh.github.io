@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inlineToPlain } from "./inline";
 
 /*
   THE BLOCK MODEL
@@ -155,11 +156,7 @@ export function blocksToPlainText(blocks: Block[]): string {
     switch (block.type) {
       case "text":
         // Strip inline markdown so the text reads as prose to an embedding model.
-        parts.push(
-          block.markdown
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-            .replace(/[*_`]/g, ""),
-        );
+        parts.push(inlineToPlain(block.markdown));
         break;
       case "heading":
         parts.push(block.text);

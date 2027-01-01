@@ -44,6 +44,12 @@ export interface Field {
    * model rewrites what is on screen, so an unsaved edit is what gets used.
    */
   generate?: { kind: "short-summary"; from: string[] };
+  /**
+   * An ⓘ beside the label explaining what the field does when on and when
+   * off. For toggles whose effect isn't visible from the admin, where a help
+   * line alone doesn't say what turning it off costs.
+   */
+  info?: { on: string; off: string; note?: string };
 }
 
 export interface TableSpec {
@@ -79,10 +85,23 @@ const ORDER_FIELD: Field = {
   help: "Lower numbers appear first.",
 };
 
+const BLOG_LIST_FIELD: Field = {
+  name: "show_in_blog_list",
+  label: "Show in /blog",
+  type: "boolean",
+  help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
+  info: {
+    on: "This entry's page is also listed on /blog, between the blog posts, as an article.",
+    off: "Not listed on /blog. The page itself still works at its own URL and from its card on the homepage.",
+    note: "A page with an empty body is never listed, whatever this says.",
+  },
+};
+
 const PUBLISHED_FIELD: Field = {
   name: "is_published",
-  label: "Published",
+  label: "Live on the site",
   type: "boolean",
+  help: "Off keeps it as a draft: saved here, hidden everywhere else.",
 };
 
 export const ADMIN_TABLES: TableSpec[] = [
@@ -194,12 +213,7 @@ export const ADMIN_TABLES: TableSpec[] = [
         upload: true,
         help: "Wide image at the top of the detail page. Optional.",
       },
-      {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
-      },
+      BLOG_LIST_FIELD,
       ORDER_FIELD,
       PUBLISHED_FIELD,
     ],
@@ -240,12 +254,7 @@ export const ADMIN_TABLES: TableSpec[] = [
         upload: true,
         help: "Wide image at the top of the detail page. Optional.",
       },
-      {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
-      },
+      BLOG_LIST_FIELD,
       ORDER_FIELD,
       PUBLISHED_FIELD,
     ],
@@ -272,12 +281,7 @@ export const ADMIN_TABLES: TableSpec[] = [
         upload: true,
         help: "Wide image at the top of the detail page. Optional.",
       },
-      {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
-      },
+      BLOG_LIST_FIELD,
       ORDER_FIELD,
       PUBLISHED_FIELD,
     ],
@@ -317,12 +321,7 @@ export const ADMIN_TABLES: TableSpec[] = [
         upload: true,
         help: "Wide image at the top of the detail page. Optional.",
       },
-      {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
-      },
+      BLOG_LIST_FIELD,
       {
         name: "logo_url",
         upload: true,
@@ -366,12 +365,7 @@ export const ADMIN_TABLES: TableSpec[] = [
         upload: true,
         help: "Wide image at the top of the detail page. Optional.",
       },
-      {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
-      },
+      BLOG_LIST_FIELD,
       ORDER_FIELD,
       PUBLISHED_FIELD,
     ],
@@ -453,9 +447,15 @@ export const ADMIN_TABLES: TableSpec[] = [
     ],
   },
   {
+    /*
+      Blog posts are edited in their own screen (components/admin/post-editor),
+      not the generic form, but these fields are still what it posts and what
+      coerceRow accepts. The route key stays "writing" so existing admin links
+      keep working.
+    */
     table: "writing",
     key: "writing",
-    label: "Writing",
+    label: "Blog posts",
     titleField: "title",
     dateField: "published_at",
     fields: [
@@ -469,8 +469,18 @@ export const ADMIN_TABLES: TableSpec[] = [
         type: "url",
         help: "Where the post lives if it's published elsewhere. Leave blank to host it here.",
       },
-      { name: "published_at", label: "Published", type: "text" },
-      { name: "source", label: "Source", type: "text", help: "e.g. Medium" },
+      {
+        name: "published_at",
+        label: "Publish date",
+        type: "text",
+        help: "YYYY-MM-DD. Shown on the post and used to sort /blog.",
+      },
+      {
+        name: "source",
+        label: "Site name",
+        type: "text",
+        help: "Only for a post that lives elsewhere: the site it's on, e.g. Medium.",
+      },
       {
         name: "body",
         label: "Page body",
@@ -485,10 +495,14 @@ export const ADMIN_TABLES: TableSpec[] = [
         help: "Wide image at the top of the detail page. Optional.",
       },
       {
-        name: "show_in_blog_list",
-        label: "Show in /blog",
-        type: "boolean",
-        help: "Off by default. Turn on only if the body reads as an article rather than a CV entry.",
+        ...BLOG_LIST_FIELD,
+        label: "List on /blog",
+        help: "On for posts. Off makes the post unlisted.",
+        info: {
+          on: "The post appears in the /blog index and in the Writing section of the homepage.",
+          off: "Unlisted: not in /blog or on the homepage, but its page still works for anyone with the link.",
+          note: "This doesn't hide the post. To take it off the site, set it back to draft.",
+        },
       },
       ORDER_FIELD,
       PUBLISHED_FIELD,

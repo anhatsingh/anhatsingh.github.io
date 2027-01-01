@@ -9,7 +9,9 @@ import { getServiceClient } from "@/lib/supabase/server";
 import { uploadImage, type UploadResult } from "@/lib/storage";
 import {
   draftFromParagraph,
+  generatePostSummary,
   generateShortSummary,
+  type PostSummarySource,
   type Draft,
   type DraftResult,
   type ShortSummaryResult,
@@ -44,6 +46,15 @@ import type { Resume, ResumeMeta } from "@/lib/resume/schema";
 */
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+/** saveRow's result: also carries the row's id, so a new row can go on being edited. */
+export type SaveResult = { ok: true; id: string | null } | { ok: false; error: string };
+
+/** Postgres's unique_violation. On these tables that means the slug is taken. */
+function saveError(error: { code?: string; message: string }): string {
+  return error.code === "23505"
+    ? "That URL (slug) is already used by another entry. Pick a different one."
+    : error.message;
+}
 
 /** Which admin tables have detail pages, and under which entity namespace. */
 const DETAIL_ENTITY: Record<string, EntityType> = {
@@ -112,7 +123,7 @@ export async function saveRow(
   tableKey: string,
   id: string | null,
   formData: FormData,
-): Promise<ActionResult> {
+): Promise<SaveResult> {
   try {
     await requireAdmin();
   } catch {
@@ -127,7 +138,7 @@ export async function saveRow(
 
   const row = coerceRow(spec, formData);
   // Captured before the update branch deletes it from `row`.
-  const slug = row.slug;
+  let slug = row.slug;
 
   for (const field of spec.fields) {
     if (field.required && !row[field.name]) {
@@ -135,24 +146,44 @@ export async function saveRow(
     }
   }
 
+  let savedId: string | null = id;
+
   if (spec.singleton) {
     // Singleton is pinned to id=1 by a CHECK constraint, so upsert is stable.
     const { error } = await db.from(spec.table).upsert({ ...row, id: 1 });
     if (error) return { ok: false, error: error.message };
   } else if (id) {
-    // Slug is locked after creation — stripping it here means a tampered form
-    // still can't rewrite an id the chatbot may already be referencing.
-    delete row.slug;
+    /*
+      Slug is locked while a row is live — stripping it here means a tampered
+      form still can't rewrite an id the chatbot may already be referencing.
+      A draft isn't on the site or in the chatbot's view, so its URL can still
+      change: that's what lets a post's slug follow its title until it is
+      published.
+    */
+    const { data: existing } = await db.from(spec.table).select("slug, is_published").eq("id", id).maybeSingle();
+    const isDraft = existing?.is_published === false && typeof row.slug === "string" && row.slug;
+    if (!isDraft) {
+      delete row.slug;
+      slug = existing?.slug ?? slug;
+    }
     const { error } = await db.from(spec.table).update(row).eq("id", id);
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: saveError(error) };
+
+    // Reindexing writes under the new slug, so the old one's chunks would be
+    // left for the chatbot to quote under an address that no longer exists.
+    const entity = DETAIL_ENTITY[tableKey];
+    if (isDraft && entity && existing?.slug && existing.slug !== row.slug) {
+      await db.from("content_chunks").delete().match({ source_type: entity, source_slug: existing.slug });
+    }
   } else {
-    const { error } = await db.from(spec.table).insert(row);
-    if (error) return { ok: false, error: error.message };
+    const { data, error } = await db.from(spec.table).insert(row).select("id").single();
+    if (error) return { ok: false, error: saveError(error) };
+    savedId = (data?.id as string | undefined) ?? null;
   }
 
   revalidateFor(tableKey, slug);
   reindexAfterSave(tableKey, { ...row, slug });
-  return { ok: true };
+  return { ok: true, id: savedId };
 }
 
 /**
@@ -327,6 +358,20 @@ export async function requestShortSummary(
   }
 
   return generateShortSummary(source);
+}
+
+/** "Generate with AI" beside a blog post's summary. Returns text for review; never saves. */
+export async function requestPostSummary(source: PostSummarySource): Promise<ShortSummaryResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorised." };
+  }
+
+  return generatePostSummary({
+    title: String(source.title ?? "").slice(0, 300),
+    text: String(source.text ?? "").slice(0, 60000),
+  });
 }
 
 /*
