@@ -72,12 +72,11 @@ function mapProject(r: Record<string, unknown>): Project {
 }
 
 /** What a page needs to know about a post's body without carrying it. */
-function bodyInfo(r: Record<string, unknown>) {
-  const body = parseBlocks(r.body);
+function bodyInfo(body: Block[]) {
   return { hasBody: body.length > 0, readingMinutes: readingMinutes(body) };
 }
 
-function mapWriting(r: Record<string, unknown>): Writing {
+function mapWriting(r: Record<string, unknown>, body: Block[]): Writing {
   return {
     slug: r.slug as string,
     title: r.title as string,
@@ -91,7 +90,8 @@ function mapWriting(r: Record<string, unknown>): Writing {
     series: (r.series as string) || undefined,
     seriesOrder: typeof r.series_order === "number" && r.series_order > 0 ? r.series_order : undefined,
     ...detailFields(r),
-    ...bodyInfo(r),
+    body,
+    ...bodyInfo(body),
   };
 }
 
@@ -122,6 +122,17 @@ function mapProfile(r: Record<string, unknown>): Profile {
   };
 }
 
+const WRITING_COLUMNS =
+  "id, slug, title, summary, image_url, external_url, published_at, source, sort_order, is_published, updated_at, show_in_blog_list, hero_image_url, featured, series, series_order";
+
+/** Every body, read in small cached chunks; throws if any chunk fails. */
+async function readBodies(slugs: string[]): Promise<Record<string, Block[]>> {
+  const sorted = [...slugs].sort();
+  const chunks: string[][] = [];
+  for (let i = 0; i < sorted.length; i += BODY_CHUNK) chunks.push(sorted.slice(i, i + BODY_CHUNK));
+  return Object.assign({}, ...(await Promise.all(chunks.map((c) => cachedWritingBodiesChunk(c)))));
+}
+
 async function fetchFromSupabase(): Promise<Portfolio | null> {
   const db = getPublicClient();
   if (!db) return null;
@@ -145,7 +156,9 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
       // Newest first everywhere a list of posts appears; sort_order only breaks ties.
       db
         .from("writing")
-        .select("*")
+        // Never the body here: every body together is megabytes and one read
+        // of them runs into the statement timeout. Bodies come in chunks below.
+        .select(WRITING_COLUMNS)
         .order("published_at", { ascending: false, nullsFirst: false })
         .order("sort_order", { ascending: true }),
     ]);
@@ -227,7 +240,11 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
       authorEmail: r.author_email ?? undefined,
       receivedAt: r.received_at ?? undefined,
     })) as Testimonial[],
-    writing: (writing.data ?? []).map(mapWriting),
+    writing: await (async () => {
+      const rows = (writing.data ?? []) as unknown as Record<string, unknown>[];
+      const bodies = await readBodies(rows.map((r) => r.slug as string));
+      return rows.map((r) => mapWriting(r, bodies[r.slug as string] ?? []));
+    })(),
   };
 }
 
@@ -240,11 +257,14 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
   (invalidateContent in lib/content/revalidate.ts), and refreshed every ten
   minutes in case a row was changed outside the admin.
 
-  Post bodies are cached on their own. Together they are over a megabyte, the
-  cache keeps items only up to about two, and almost no page needs them: the
-  homepage, the layout, /blog and every other list work from the portfolio
-  without them. A failed read throws inside the cached function so a blip is
-  never cached; the seed fallback happens outside it.
+  Post bodies are cached on their own, and never as one item. Together they
+  are several megabytes and the cache keeps items only up to about two: one
+  entry holding every body silently stopped being stored, so every post page
+  re-read every body, hit the statement timeout and rendered as a 404. A post
+  page now reads just its own body; the few callers that need all of them
+  (blog cards, body search, the chatbot) read them in small cached chunks.
+  A failed read throws inside the cached function so a blip is never cached;
+  the seed fallback happens outside it.
 */
 export const CONTENT_TAG = "content";
 // A backstop for rows changed outside the admin (scripts, the SQL editor),
@@ -261,17 +281,48 @@ const cachedSitePortfolio = unstable_cache(
   { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
 );
 
-const cachedWritingBodies = unstable_cache(
-  async (): Promise<Record<string, Block[]>> => {
-    const db = getPublicClient();
-    if (!db) return {};
-    const { data, error } = await db.from("writing").select("slug, body");
-    if (error) throw new Error(error.message);
-    return Object.fromEntries((data ?? []).map((r) => [r.slug as string, parseBlocks(r.body)]));
-  },
-  ["writing-bodies-v1"],
-  { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
-);
+const cachedWritingBody = (slug: string) =>
+  unstable_cache(
+    async (): Promise<Block[]> => {
+      const db = getPublicClient();
+      if (!db) return [];
+      const { data, error } = await db.from("writing").select("body").eq("slug", slug).maybeSingle();
+      if (error) throw new Error(error.message);
+      return parseBlocks(data?.body);
+    },
+    ["writing-body-v1", slug],
+    { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
+  )();
+
+// Each chunk stays far under the cache's item limit (a long post is ~60 KB).
+const BODY_CHUNK = 20;
+const cachedWritingBodiesChunk = (slugs: string[]) =>
+  unstable_cache(
+    async (): Promise<Record<string, Block[]>> => {
+      const db = getPublicClient();
+      if (!db) return {};
+      const { data, error } = await db.from("writing").select("slug, body").in("slug", slugs);
+      if (error) throw new Error(error.message);
+      return Object.fromEntries((data ?? []).map((r) => [r.slug as string, parseBlocks(r.body)]));
+    },
+    ["writing-bodies-chunk-v1", ...slugs],
+    { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
+  )();
+
+/*
+  One read at a time per process. unstable_cache does not merge concurrent
+  misses, so a build's workers rendering ~150 pages at once each started the
+  full eight-table read, over a thousand requests hit Supabase together, and
+  pages stalled past the 60-second build limit. Callers that arrive while a
+  read is in flight now wait for that one.
+*/
+let sitePortfolioInFlight: Promise<Portfolio> | null = null;
+function sharedSitePortfolio(): Promise<Portfolio> {
+  sitePortfolioInFlight ??= cachedSitePortfolio().finally(() => {
+    sitePortfolioInFlight = null;
+  });
+  return sitePortfolioInFlight;
+}
 
 /**
  * The portfolio without post bodies: what every page renders from. Each post
@@ -280,20 +331,36 @@ const cachedWritingBodies = unstable_cache(
 export const getSitePortfolio = cache(async (): Promise<Portfolio> => {
   if (!isSupabaseConfigured) return seedPortfolio;
   try {
-    return await cachedSitePortfolio();
+    return await sharedSitePortfolio();
   } catch (err) {
-    // A database blip should degrade to seed content, not a 500. The site
-    // staying up matters more than it being current.
-    console.error("[content] Supabase read failed, serving seed content:", err);
-    return seedPortfolio;
+    /*
+      Throw, don't serve seed content. Pages are regenerated in the background
+      and a failed regeneration keeps the last good page, which is what a
+      visitor should see. Seed content used to be rendered instead and cached:
+      every post not in the seed became a 404 until the next regeneration.
+    */
+    console.error("[content] Supabase read failed:", err);
+    throw err;
   }
 });
 
-/** Every post's body, keyed by slug. For post pages, /blog's cards and search. */
+/** One post's body, for its own page. */
+export const getWritingBody = cache(async (slug: string): Promise<Block[]> => {
+  if (!isSupabaseConfigured) return seedPortfolio.writing.find((w) => w.slug === slug)?.body ?? [];
+  try {
+    return await cachedWritingBody(slug);
+  } catch (err) {
+    console.error("[content] post body unavailable:", slug, err);
+    throw err; // a page must not cache a 404 for a post that exists
+  }
+});
+
+/** Every post's body, keyed by slug. For /blog's cards, body search and the chatbot. */
 export const getWritingBodies = cache(async (): Promise<Record<string, Block[]>> => {
   if (!isSupabaseConfigured) return Object.fromEntries(seedPortfolio.writing.map((w) => [w.slug, w.body]));
   try {
-    return await cachedWritingBodies();
+    // Same chunks as the portfolio read, so these are already cached.
+    return await readBodies((await getSitePortfolio()).writing.map((w) => w.slug));
   } catch (err) {
     console.error("[content] post bodies unavailable:", err);
     return {};

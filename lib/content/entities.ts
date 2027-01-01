@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { formatPostDate } from "@/lib/format";
-import { CONTENT_TAG, getSitePortfolio, getWritingBodies } from "./index";
+import { CONTENT_TAG, getSitePortfolio, getWritingBodies, getWritingBody } from "./index";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
 import { splitProse } from "./prose";
 import { tableOfContents, type TocEntry } from "./toc";
@@ -291,8 +291,7 @@ export async function getDetail(type: EntityType, slug: string): Promise<DetailV
       const row = p.writing.find((x) => x.slug === slug);
       if (!row) return null;
       // The one place a post's body is needed: its own page.
-      const bodies = await getWritingBodies();
-      return postView({ ...row, body: bodies[slug] ?? [] });
+      return postView({ ...row, body: row.hasBody ? await getWritingBody(slug) : [] });
     }
   }
 }
@@ -627,7 +626,7 @@ export async function getPostContext(slug: string): Promise<PostContext | null> 
     .slice(0, 3)
     .map((x) => x.c);
 
-  const body = (await getWritingBodies())[slug] ?? [];
+  const body = await getWritingBody(slug);
   return { toc: tableOfContents(body), skills: me?.skills ?? [], experience: me?.experience ?? [], series, related };
 }
 
