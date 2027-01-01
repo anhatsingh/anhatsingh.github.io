@@ -82,6 +82,8 @@ export function skillsFromRecord(
     return m && categories.has(norm(m[2])) ? m[1] : i;
   };
   const dropped: string[] = [];
+  // Each skill once on the page, in the first group that names it.
+  const seen = new Set<string>();
   const kept = skills
     .map((g) => {
       const items = g.items
@@ -92,6 +94,12 @@ export function skillsFromRecord(
           const ok = vocab.has(norm(i)) || vocab.has(norm(i.replace(/\s*\(.*\)\s*$/, "")));
           if (!ok) dropped.push(i);
           return ok;
+        })
+        .filter((i) => {
+          const k = norm(i);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
         });
       return { label: g.label, items: items.join(", ") };
     })

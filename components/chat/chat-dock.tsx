@@ -93,7 +93,7 @@ function ActionPill({ outcome }: { outcome: ToolOutcome }) {
   );
 }
 
-function MessageParts({ message }: { message: UIMessage }) {
+function MessageParts({ message, asked = "" }: { message: UIMessage; asked?: string }) {
   /*
     Citations belong under the answer, not above it.
 
@@ -217,7 +217,8 @@ function MessageParts({ message }: { message: UIMessage }) {
           }
 
           if (outcome?.ok === true && outcome.action === "roleOptions") {
-            return <RoleChips key={part.toolCallId} />;
+            // Rendered below the question, not above it where the tool ran.
+            return null;
           }
 
           if (outcome?.ok === true && outcome.action === "resumeList") {
@@ -250,9 +251,46 @@ function MessageParts({ message }: { message: UIMessage }) {
         <SourceList key={s.id} topic={s.topic} results={s.results} />
       ))}
 
+      {(offersRoles(message) || asksRoleWithoutChips(message, asked)) && <RoleChips />}
+
       {followUps.length > 0 && <FollowUps questions={followUps} />}
     </>
   );
+}
+
+/*
+  The role chips, even when the model forgot to ask for them.
+
+  The prompt says to call suggestRoles with the "what role?" question, and
+  mostly it does — but a visitor who asked for a CV and got an open question
+  with nothing to click has to guess what is on offer. So when the visitor's
+  message asked for a CV, the reply asks about a role, and neither the chips
+  nor a resume came back, the chips are shown anyway. They still come from the
+  saved variants, never from the model.
+*/
+function offersRoles(message: UIMessage): boolean {
+  return message.parts.some(
+    (part) =>
+      isToolUIPart(part) &&
+      part.state === "output-available" &&
+      (part.output as ToolOutcome)?.ok === true &&
+      (part.output as ToolOutcome & { action?: string }).action === "roleOptions",
+  );
+}
+
+function asksRoleWithoutChips(message: UIMessage, asked: string): boolean {
+  if (!/\b(cv|resume|résumé|curriculum vitae)s?\b/i.test(asked)) return false;
+  const handled = message.parts.some((part) => {
+    if (!isToolUIPart(part)) return false;
+    const name = part.type.replace(/^tool-/, "");
+    return name === "suggestRoles" || name === "selectResume" || name === "listResumes";
+  });
+  if (handled) return false;
+  const text = message.parts
+    .filter((p) => p.type === "text")
+    .map((p) => ("text" in p ? p.text : ""))
+    .join(" ");
+  return /\brole\b|hiring for|position/i.test(text) && text.includes("?");
 }
 
 /** The text of the question this reply is answering. */
@@ -402,7 +440,7 @@ export function ChatDock() {
             <div key={m.id} className="flex gap-2.5">
               <AssistantAvatar src={assistantAvatar} name={assistantName} size={26} />
               <div className="min-w-0 flex-1 space-y-1 text-text">
-                <MessageParts message={m} />
+                <MessageParts message={m} asked={askedBefore(messages, i)} />
 
                 {/*
                   Only once the reply is finished, and only on replies that
