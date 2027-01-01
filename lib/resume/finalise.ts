@@ -4,7 +4,6 @@ import { entityPath, type Portfolio } from "@/lib/content/types";
 import { absoluteUrl } from "@/lib/seo";
 import { getPublicClient } from "@/lib/supabase/server";
 import type { Resume } from "@/lib/resume/schema";
-import { getCourses } from "@/lib/content/courses";
 
 /*
   The parts of a resume that come from the record, not from the model.
@@ -253,10 +252,6 @@ export async function finaliseResume(
 ): Promise<{ resume: Resume; dropped: string[] }> {
   const education = educationFromRecord(portfolio);
   const { skills, dropped } = skillsFromRecord(resume.skills, portfolio);
-  // Coursework: only titles the record holds, spelled as it spells them.
-  const titles = new Map((await getCourses()).map((c) => [norm(c.title), c.title]));
-  const coursework = [...new Set((resume.coursework ?? []).map((t) => titles.get(norm(t))).filter((t): t is string => !!t))];
-  for (const t of resume.coursework ?? []) if (!titles.has(norm(t))) dropped.push(`course: ${t}`);
   // One bold phrase per bullet, whatever the model sent: bold is for scanning.
   const oneBold = <T extends { bullets: Array<{ emphasise?: string[] }> }>(e: T): T => ({
     ...e,
@@ -278,7 +273,6 @@ export async function finaliseResume(
     summary,
     experience: resume.experience.map(oneBold),
     projects: resume.projects.map(oneBold),
-    coursework,
     header: headerFromRecord(portfolio, resume.header),
     education: education.length ? education : resume.education,
     skills,

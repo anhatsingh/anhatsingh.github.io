@@ -258,9 +258,6 @@ export function renderResume(resume: Resume, options: RenderOptions = {}): strin
               e.institution,
             )}}{${escapeLatex(e.score ?? "")}}{${escapeLatex(e.years)}}`,
         ),
-        ...(resume.coursework?.length
-          ? [`    \\item\\small{\\textbf{Relevant coursework}: ${resume.coursework.map(escapeLatex).join(", ")}}`]
-          : []),
         "  \\resumeSubHeadingListEnd",
       ].join("\n")
     : "";
