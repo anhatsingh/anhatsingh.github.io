@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
-import { TagPage, tagMetadata } from "@/components/blog/tag-page";
+import { TagPage, tagMetadata, tagParams } from "@/components/blog/tag-page";
 
 export const revalidate = 60;
+
+// Built ahead, and a tag that gains its first post later renders on its first visit.
+export function generateStaticParams() {
+  return tagParams("skill");
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   return tagMetadata("skill", (await params).slug);

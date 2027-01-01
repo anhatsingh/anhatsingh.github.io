@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getDetail } from "@/lib/content/entities";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { ENTITY_LABELS, type EntityType } from "@/lib/content/types";
 
 /*
@@ -33,7 +33,7 @@ function titleSize(title: string): number {
 }
 
 export async function renderDetailCard(type: EntityType, slug: string) {
-  const [view, { profile }] = await Promise.all([getDetail(type, slug), getPortfolio()]);
+  const [view, { profile }] = await Promise.all([getDetail(type, slug), getSitePortfolio()]);
 
   /*
     An unpublished or missing entry still has to return an image — a crawler

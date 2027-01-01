@@ -246,6 +246,12 @@ export interface Writing {
   heroImageUrl?: string;
   /** Pinned to the top of /blog and the homepage. */
   featured: boolean;
+  /**
+   * Whether the post has a body, and its length. Set even where the body
+   * itself isn't loaded (getSitePortfolio), so lists never need the body.
+   */
+  hasBody: boolean;
+  readingMinutes: number;
   /** Posts sharing a series name are parts of one set, ordered by seriesOrder. */
   series?: string;
   seriesOrder?: number;

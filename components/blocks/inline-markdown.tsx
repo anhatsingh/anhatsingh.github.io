@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { tokenizeInline, type InlineToken } from "@/lib/content/inline";
 
@@ -32,6 +33,16 @@ function renderToken(token: InlineToken, key: number): ReactNode {
       if (!safe) return <span key={key}>{token.text}</span>;
 
       const external = token.href.startsWith("http");
+      if (!external)
+        return (
+          <Link
+            key={key}
+            href={token.href}
+            className="text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent"
+          >
+            {token.text}
+          </Link>
+        );
       return (
         <a
           key={key}

@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { openai } from "@ai-sdk/openai";
 import { embed } from "ai";
 import { getPublicClient, getServiceClient } from "@/lib/supabase/server";
@@ -64,6 +65,23 @@ export async function listPublishedResumes(): Promise<StoredResume[]> {
 
   return (data ?? []).map(mapRow);
 }
+
+/*
+  Just the labels of published resumes, for the chat's "which CV?" buttons in
+  the root layout. Cached with the rest of the content, and without the
+  embeddings, which the layout has no use for.
+*/
+export const listPublishedResumeLabels = unstable_cache(
+  async (): Promise<string[]> => {
+    const db = getPublicClient();
+    if (!db) return [];
+    const { data, error } = await db.from("resumes").select("label").order("sort_order", { ascending: true });
+    if (error) return [];
+    return (data ?? []).map((r) => r.label as string);
+  },
+  ["resume-labels-v1"],
+  { tags: ["content"], revalidate: 600 },
+);
 
 /** Everything, published or not — admin views only. */
 export async function listAllResumes(): Promise<Array<StoredResume & { isPublished: boolean }>> {

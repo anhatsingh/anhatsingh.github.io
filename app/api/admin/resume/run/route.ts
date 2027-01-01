@@ -1,6 +1,7 @@
 import { getAdminSession } from "@/lib/supabase/auth";
 import { runCheck, runSave, type PipelineEvent } from "@/lib/resume/pipeline";
 import { revalidatePath } from "next/cache";
+import { invalidateContent } from "@/lib/content/revalidate";
 import type { Resume, ResumeMeta } from "@/lib/resume/schema";
 
 /*
@@ -90,7 +91,7 @@ export async function POST(req: Request): Promise<Response> {
           */
           if (event.type === "saved") {
             revalidatePath("/admin/resumes");
-            revalidatePath("/");
+            invalidateContent();
           }
         }
       } catch (err) {

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { SITE_URL, absoluteUrl } from "@/lib/seo";
 
 /*
@@ -62,7 +62,7 @@ function Code({ children }: { children: React.ReactNode }) {
 }
 
 export default async function HowItWorksPage() {
-  const { profile } = await getPortfolio();
+  const { profile } = await getSitePortfolio();
 
   const jsonLd = {
     "@context": "https://schema.org",

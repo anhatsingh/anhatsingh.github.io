@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { BlogChrome } from "./blog-chrome";
 import { Card } from "./blog-card";
 import { getBlogCards, seriesSlug, type BlogCard } from "@/lib/content/entities";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { absoluteUrl } from "@/lib/seo";
 
 /*
@@ -30,7 +30,7 @@ interface Tag {
 }
 
 async function loadTag(kind: TagKind, slug: string): Promise<Tag | null> {
-  const [p, cards] = await Promise.all([getPortfolio(), getBlogCards()]);
+  const [p, cards] = await Promise.all([getSitePortfolio(), getBlogCards()]);
   const path = `/blog/${kind}/${slug}`;
   if (kind === "skill") {
     const skill = p.skills.find((s) => s.slug === slug);
@@ -90,7 +90,7 @@ export async function tagMetadata(kind: TagKind, slug: string): Promise<Metadata
 }
 
 export async function TagPage({ kind, slug }: { kind: TagKind; slug: string }) {
-  const [tag, { profile }] = await Promise.all([loadTag(kind, slug), getPortfolio()]);
+  const [tag, { profile }] = await Promise.all([loadTag(kind, slug), getSitePortfolio()]);
   if (!tag) notFound();
   const cards = tag.ordered
     ? tag.cards
@@ -140,6 +140,12 @@ export async function TagPage({ kind, slug }: { kind: TagKind; slug: string }) {
       </ol>
     </BlogChrome>
   );
+}
+
+/** The slugs of one kind of tag page, for its route's generateStaticParams. */
+export async function tagParams(kind: "skill" | "role" | "series"): Promise<{ slug: string }[]> {
+  const prefix = `/blog/${kind}/`;
+  return (await getTagPaths()).filter((p) => p.startsWith(prefix)).map((p) => ({ slug: p.slice(prefix.length) }));
 }
 
 /** Every tag page that has posts, for the sitemap. */

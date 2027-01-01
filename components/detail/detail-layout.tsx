@@ -169,7 +169,7 @@ function RelatedPosts({ posts }: { posts: Writing[] }) {
 
           return (
             <li key={post.slug}>
-              <a
+              <Link
                 href={href}
                 {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                 className="group block rounded-[var(--radius)] border border-hairline bg-surface p-4 transition-colors hover:border-accent"
@@ -186,7 +186,7 @@ function RelatedPosts({ posts }: { posts: Writing[] }) {
                   )}
                 </span>
                 {post.summary && <span className="mt-1 block text-sm text-muted">{post.summary}</span>}
-              </a>
+              </Link>
             </li>
           );
         })}

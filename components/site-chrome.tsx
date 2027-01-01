@@ -5,7 +5,7 @@ import { ChatDock } from "@/components/chat/chat-dock";
 import { SelectionPrompt } from "@/components/chat/selection-prompt";
 import { ChatProvider, useChatDock } from "@/components/chat/chat-provider";
 import { UIControlProvider } from "@/components/ui-control";
-import { AdminBar } from "@/components/admin-bar";
+import { AdminBarSlot } from "@/components/admin-bar";
 import { CommandPalette } from "@/components/command-palette";
 import { VisitTracker } from "@/components/visit-tracker";
 import type { PaletteEntry } from "@/lib/content/palette";
@@ -54,7 +54,6 @@ export function SiteChrome({
   avatarUrl,
   resumeOptions,
   paletteEntries,
-  adminEmail,
 }: {
   children: React.ReactNode;
   name: string;
@@ -62,11 +61,6 @@ export function SiteChrome({
   resumeOptions: string[];
   /** Sections and entries for ⌘K, resolved on the server. */
   paletteEntries: PaletteEntry[];
-  /*
-    Set only when the server verified a session against Supabase AND the email
-    is on the allow-list. Never derived from the URL — see AdminBar.
-  */
-  adminEmail?: string;
 }) {
   const pathname = usePathname();
 
@@ -95,7 +89,7 @@ export function SiteChrome({
         <div aria-hidden="true" className="grain" />
 
         <PageShift>
-          {adminEmail && <AdminBar email={adminEmail} />}
+          <AdminBarSlot />
           {children}
         </PageShift>
         <ChatDock />

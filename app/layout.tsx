@@ -4,9 +4,8 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SiteChrome } from "@/components/site-chrome";
-import { getPortfolio } from "@/lib/content";
-import { listPublishedResumes } from "@/lib/resume/store";
-import { getAdminSession } from "@/lib/supabase/auth";
+import { getSitePortfolio } from "@/lib/content";
+import { listPublishedResumeLabels } from "@/lib/resume/store";
 import { buildPaletteEntries } from "@/lib/content/palette";
 import { addressableIds, entityTypeForId, entityPath, NAVIGABLE_SECTIONS } from "@/lib/content/types";
 import { SITE_URL } from "@/lib/seo";
@@ -81,14 +80,18 @@ export const metadata: Metadata = {
 };
 
 /*
-  Every page is rendered per request, because the layout reads the session
-  cookie below. Said outright so Next doesn't have to infer it. Left to infer,
-  it only notices the cookie read when the build prerenders a page. A detail
-  route whose generateStaticParams was empty at build time (no posts yet)
-  therefore got marked static, and the first page published after that deploy
-  failed at runtime with DYNAMIC_SERVER_USAGE.
+  No request-time reads here, so pages can be cached and served from the CDN.
+
+  This layout used to read the admin session cookie, which forced every page on
+  the site to render per request (2+ seconds a click, with the database in
+  another region). The admin bar now asks for the session from the browser
+  (components/admin-bar.tsx), and content comes from a cache that admin saves
+  clear (lib/content/revalidate.ts).
+
+  A post published after a deploy still works: /blog/[slug] has dynamicParams,
+  so a slug that wasn't built is rendered on its first request and cached.
 */
-export const dynamic = "force-dynamic";
+export const revalidate = 600;
 
 export const viewport: Viewport = {
   // Both entries so the browser chrome matches whichever theme is active.
@@ -104,19 +107,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   /*
     Read here rather than per-page so the chat can live above the routing
     boundary, which is what keeps a conversation alive across a link click.
-    getPortfolio is request-cached, so the page below shares this read rather
+    getSitePortfolio is request-cached, so the page below shares this read rather
     than issuing a second one.
   */
-  const portfolio = await getPortfolio();
-  const resumeOptions = (await listPublishedResumes().catch(() => [])).map((r) => r.label);
-
-  /*
-    getAdminSession revalidates the token with Supabase and checks the email
-    against ADMIN_EMAILS — it never trusts the cookie alone, and it never
-    throws. Anything in the URL is irrelevant to it, which is the point: a
-    "?code=" someone typed is not a session.
-  */
-  const session = await getAdminSession();
+  const [portfolio, resumeOptions] = await Promise.all([
+    getSitePortfolio(),
+    listPublishedResumeLabels().catch(() => [] as string[]),
+  ]);
 
   /*
     ⌘K entries, built from what the page already loaded. Only entries with a
@@ -146,7 +143,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             avatarUrl={portfolio.profile.avatarUrl}
             resumeOptions={resumeOptions}
             paletteEntries={paletteEntries}
-            adminEmail={session?.email}
           >
             {children}
           </SiteChrome>

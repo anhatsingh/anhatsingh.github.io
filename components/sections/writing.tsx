@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { Highlightable, Section } from "./section";
 import { entityPath, itemId, type Writing as WritingItem } from "@/lib/content/types";
 import { formatPostDate } from "@/lib/format";
@@ -13,26 +14,15 @@ import { formatPostDate } from "@/lib/format";
   isn't shown, and neither is a hosted post with no body yet, which would be
   a card that opens onto nothing.
 */
-/** How many posts the homepage shows; the rest are one click away on /blog. */
-const HOME_POSTS = 6;
-
-export function Writing({ writing: all }: { writing: WritingItem[] }) {
-  const listed = all
-    .filter((w) => w.showInBlogList && (w.externalUrl || w.body.length > 0))
-    // Featured first, then newest. Undated posts go last rather than first.
-    .sort(
-      (a, b) =>
-        Number(b.featured) - Number(a.featured) || (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
-    );
-  if (!listed.length) return null;
-  const writing = listed.slice(0, HOME_POSTS);
+export function Writing({ posts: writing, total }: { posts: WritingItem[]; total: number }) {
+  if (!writing.length) return null;
 
   return (
     <Section id="writing" eyebrow="08 — Writing" title="Things I've written">
       <div className="grid gap-6 md:grid-cols-2">
         {writing.map((w) => (
           <Highlightable key={w.slug} itemId={itemId("writing", w.slug)}>
-            <a
+            <Link
               href={w.externalUrl ?? entityPath("posts", w.slug)}
               {...(w.externalUrl ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               className="group block overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface transition-colors hover:border-accent"
@@ -59,17 +49,17 @@ export function Writing({ writing: all }: { writing: WritingItem[] }) {
                   Read →
                 </span>
               </div>
-            </a>
+            </Link>
           </Highlightable>
         ))}
       </div>
-      {listed.length > writing.length && (
-        <a
+      {total > writing.length && (
+        <Link
           href="/blog"
           className="mt-8 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-accent hover:underline"
         >
-          All {listed.length} posts →
-        </a>
+          All {total} posts →
+        </Link>
       )}
     </Section>
   );

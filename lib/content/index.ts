@@ -1,6 +1,8 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import type { Block } from "./blocks";
 import { getPublicClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { parseBlocks } from "./blocks";
+import { parseBlocks, readingMinutes } from "./blocks";
 import { seedPortfolio } from "./seed";
 import type {
   Certification,
@@ -69,6 +71,12 @@ function mapProject(r: Record<string, unknown>): Project {
   };
 }
 
+/** What a page needs to know about a post's body without carrying it. */
+function bodyInfo(r: Record<string, unknown>) {
+  const body = parseBlocks(r.body);
+  return { hasBody: body.length > 0, readingMinutes: readingMinutes(body) };
+}
+
 function mapWriting(r: Record<string, unknown>): Writing {
   return {
     slug: r.slug as string,
@@ -83,6 +91,7 @@ function mapWriting(r: Record<string, unknown>): Writing {
     series: (r.series as string) || undefined,
     seriesOrder: typeof r.series_order === "number" && r.series_order > 0 ? r.series_order : undefined,
     ...detailFields(r),
+    ...bodyInfo(r),
   };
 }
 
@@ -198,18 +207,83 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
   };
 }
 
-export const getPortfolio = cache(async (): Promise<Portfolio> => {
-  if (!isSupabaseConfigured) return seedPortfolio;
+/*
+  Caching between requests.
 
+  Everything under this tag is kept in Next's data cache, so a page render
+  reads it from the cache in the function's own region instead of querying
+  Supabase. It is cleared the moment anything is saved in the admin
+  (invalidateContent in lib/content/revalidate.ts), and refreshed every ten
+  minutes in case a row was changed outside the admin.
+
+  Post bodies are cached on their own. Together they are over a megabyte, the
+  cache keeps items only up to about two, and almost no page needs them: the
+  homepage, the layout, /blog and every other list work from the portfolio
+  without them. A failed read throws inside the cached function so a blip is
+  never cached; the seed fallback happens outside it.
+*/
+export const CONTENT_TAG = "content";
+// A backstop for rows changed outside the admin (scripts, the SQL editor),
+// which nothing invalidates; admin saves clear the cache at once.
+const CONTENT_TTL = 600;
+
+const cachedSitePortfolio = unstable_cache(
+  async (): Promise<Portfolio> => {
+    const full = await fetchFromSupabase();
+    if (!full) throw new Error("Supabase returned no profile");
+    return { ...full, writing: full.writing.map((w) => ({ ...w, body: [] })) };
+  },
+  ["site-portfolio-v1"],
+  { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
+);
+
+const cachedWritingBodies = unstable_cache(
+  async (): Promise<Record<string, Block[]>> => {
+    const db = getPublicClient();
+    if (!db) return {};
+    const { data, error } = await db.from("writing").select("slug, body");
+    if (error) throw new Error(error.message);
+    return Object.fromEntries((data ?? []).map((r) => [r.slug as string, parseBlocks(r.body)]));
+  },
+  ["writing-bodies-v1"],
+  { tags: [CONTENT_TAG], revalidate: CONTENT_TTL },
+);
+
+/**
+ * The portfolio without post bodies: what every page renders from. Each post
+ * still says whether it has a body (hasBody) and how long it is.
+ */
+export const getSitePortfolio = cache(async (): Promise<Portfolio> => {
+  if (!isSupabaseConfigured) return seedPortfolio;
   try {
-    const fromDb = await fetchFromSupabase();
-    return fromDb ?? seedPortfolio;
+    return await cachedSitePortfolio();
   } catch (err) {
     // A database blip should degrade to seed content, not a 500. The site
     // staying up matters more than it being current.
     console.error("[content] Supabase read failed, serving seed content:", err);
     return seedPortfolio;
   }
+});
+
+/** Every post's body, keyed by slug. For post pages, /blog's cards and search. */
+export const getWritingBodies = cache(async (): Promise<Record<string, Block[]>> => {
+  if (!isSupabaseConfigured) return Object.fromEntries(seedPortfolio.writing.map((w) => [w.slug, w.body]));
+  try {
+    return await cachedWritingBodies();
+  } catch (err) {
+    console.error("[content] post bodies unavailable:", err);
+    return {};
+  }
+});
+
+/**
+ * Everything, post bodies included: for the chatbot, the MCP tools and the
+ * resume pipeline, which read the writing itself. Pages use getSitePortfolio.
+ */
+export const getPortfolio = cache(async (): Promise<Portfolio> => {
+  const [site, bodies] = await Promise.all([getSitePortfolio(), getWritingBodies()]);
+  if (site === seedPortfolio) return seedPortfolio;
+  return { ...site, writing: site.writing.map((w) => ({ ...w, body: bodies[w.slug] ?? [] })) };
 });
 
 export * from "./types";

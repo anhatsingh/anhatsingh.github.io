@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getBlogEntries } from "@/lib/content/entities";
-import { getPortfolio } from "@/lib/content";
+import { getWritingBodies } from "@/lib/content";
 import { blocksToPlainText } from "@/lib/content/blocks";
 
 /*
@@ -17,12 +17,13 @@ export async function GET(req: Request) {
   const words = q.split(/\s+/).filter((w) => w.length >= 2);
   if (!words.length || q.length < 3) return NextResponse.json({ results: [] });
 
-  const [p, entries] = await Promise.all([getPortfolio(), getBlogEntries()]);
+  const [bodies, entries] = await Promise.all([getWritingBodies(), getBlogEntries()]);
   const listed = new Set(entries.filter((e) => e.type === "posts").map((e) => e.slug));
 
   const results: Array<{ slug: string; snippet: string }> = [];
-  for (const w of p.writing) {
-    if (!listed.has(w.slug)) continue;
+  for (const [slug, body] of Object.entries(bodies)) {
+    if (!listed.has(slug)) continue;
+    const w = { slug, body };
     // Prose only: diagrams and code samples would match on node ids and keywords.
     const prose = w.body.map((b) =>
       b.type === "text" ? { ...b, markdown: b.markdown.replace(/```[\s\S]*?```/g, " ") } : b,

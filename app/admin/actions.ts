@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidateContent } from "@/lib/content/revalidate";
 import { redirect } from "next/navigation";
 import { coerceRow, getTableSpec } from "@/lib/admin/schema";
 import { entityPath, type EntityType } from "@/lib/content/types";
@@ -102,6 +103,7 @@ function reindexAfterSave(tableKey: string, row: Record<string, unknown>) {
 }
 
 function revalidateFor(tableKey: string, slug: unknown) {
+  invalidateContent();
   revalidatePath("/");
   revalidatePath(`/admin/${tableKey}`);
 
@@ -294,7 +296,7 @@ export async function saveSelectedRepos(repos: string[]): Promise<ActionResult> 
   const { error } = await db.from("profile").update({ selected_repos: clean }).eq("id", 1);
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/");
+  invalidateContent();
   revalidatePath("/admin/repos");
   return { ok: true };
 }
@@ -702,6 +704,7 @@ export async function importLinkedIn(
     counts[group] = prepared.length;
   }
 
+  invalidateContent();
   revalidatePath("/");
   return { ok: true, counts };
 }

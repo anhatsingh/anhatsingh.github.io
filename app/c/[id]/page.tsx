@@ -5,7 +5,7 @@ import type { UIMessage } from "ai";
 import { getSharedConversation } from "@/app/chat-share";
 import { ChatMarkdown } from "@/components/chat/chat-markdown";
 import { ContinueButton } from "./continue-button";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 
 /*
   A shared conversation, read-only.
@@ -29,7 +29,7 @@ export default async function SharedChatPage({ params }: { params: Promise<{ id:
   const messages = (await getSharedConversation(id)) as UIMessage[] | null;
   if (!messages) notFound();
 
-  const { profile } = await getPortfolio();
+  const { profile } = await getSitePortfolio();
   const first = profile.name.split(" ")[0];
 
   return (

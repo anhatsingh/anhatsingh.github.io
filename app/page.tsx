@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { homePosts } from "@/components/sections/home-posts";
 import type { Metadata } from "next";
 import { SiteShell } from "@/components/site-shell";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -13,7 +15,8 @@ import { Skills } from "@/components/sections/skills";
 import { Testimonials } from "@/components/sections/testimonials";
 import { Writing } from "@/components/sections/writing";
 import { defaultAvatar } from "@/components/ui/default-avatar";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio, type Portfolio } from "@/lib/content";
+import type { Block } from "@/lib/content/blocks";
 import { getGitHubStats } from "@/lib/github/service";
 import { getLeetCodeStats } from "@/lib/leetcode/service";
 import { collectVocabulary } from "@/lib/content/vocabulary";
@@ -53,7 +56,7 @@ export const revalidate = 60;
  * the headline in /admin updates the search result and the share card too.
  */
 export async function generateMetadata(): Promise<Metadata> {
-  const portfolio = await getPortfolio();
+  const portfolio = await getSitePortfolio();
   const { profile } = portfolio;
   const description = buildDescription(portfolio);
 
@@ -107,7 +110,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const portfolio = await getPortfolio();
+  const [portfolio, contentLinks] = await Promise.all([getSitePortfolio(), getContentLinks()]);
 
   /*
     The current month, resolved here and passed down so the life graph's
@@ -132,7 +135,7 @@ export default async function HomePage() {
   }
   // Posts linked to a skill are proof of it too, and the ordering within each
   // category goes by the total.
-  for (const link of await getContentLinks()) {
+  for (const link of contentLinks) {
     if (link.targetType !== "skills") continue;
     skillEvidence[link.targetSlug] = (skillEvidence[link.targetSlug] ?? 0) + 1;
   }
@@ -154,6 +157,25 @@ export default async function HomePage() {
 
   const projectsJsonLd = buildProjectsJsonLd(portfolio);
 
+  /*
+    What the browser gets. The sections below are client components, so every
+    prop is serialized into the page. Entry bodies are only read on each
+    entry's own page, so they are dropped here (education keeps whether it has
+    one, for its "details" link); without this the homepage was 1.5 MB.
+  */
+  const lean = <T extends { body: Block[] }>(rows: T[]): T[] => rows.map((r) => ({ ...r, body: [] }));
+  const client: Portfolio = {
+    ...portfolio,
+    experience: lean(portfolio.experience),
+    projects: lean(portfolio.projects),
+    skills: lean(portfolio.skills),
+    certifications: lean(portfolio.certifications),
+    education: portfolio.education.map((e) => ({ ...e, body: e.body.length ? e.body.slice(0, 1) : [] })),
+    // The Writing section gets its six posts on its own, and nothing else
+    // that is sent the portfolio (the About section's graph) reads posts.
+    writing: [],
+  };
+
   return (
     <>
       <JsonLd data={buildPersonJsonLd(portfolio, avatarUrl)} />
@@ -164,27 +186,27 @@ export default async function HomePage() {
         resumeUrl={portfolio.profile.resumeUrl}
       >
         <Hero profile={portfolio.profile} />
-        <About profile={portfolio.profile} portfolio={portfolio} nowMonth={nowMonth} />
-        <Projects projects={portfolio.projects} />
-        <Experience experience={portfolio.experience} />
+        <About profile={portfolio.profile} portfolio={client} nowMonth={nowMonth} />
+        <Projects projects={client.projects} />
+        <Experience experience={client.experience} />
         <GitHub stats={githubStats} />
         <LeetCode stats={leetcodeStats} />
-        <Skills skills={portfolio.skills} evidence={skillEvidence} />
-        <Education education={portfolio.education} certifications={portfolio.certifications} />
+        <Skills skills={client.skills} evidence={skillEvidence} />
+        <Education education={client.education} certifications={client.certifications} />
         <Testimonials testimonials={portfolio.testimonials} />
-        <Writing writing={portfolio.writing} />
+        <Writing {...homePosts(portfolio.writing)} />
         <Contact profile={portfolio.profile} />
 
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline py-10">
           <p className="font-mono text-xs text-muted">
             Built with Next.js. The chatbot drives the page — that part was the fun bit.
           </p>
-          <a
+          <Link
             href="/how-it-works"
             className="font-mono text-xs uppercase tracking-widest text-accent hover:underline"
           >
             how it works →
-          </a>
+          </Link>
         </footer>
       </SiteShell>
     </>

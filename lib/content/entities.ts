@@ -1,6 +1,7 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { formatPostDate } from "@/lib/format";
-import { getPortfolio } from "./index";
+import { CONTENT_TAG, getSitePortfolio, getWritingBodies } from "./index";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
 import { splitProse } from "./prose";
 import { tableOfContents, type TocEntry } from "./toc";
@@ -43,6 +44,15 @@ export interface ContentLink {
 
 /** The join table is small and read on nearly every page, so fetch it whole. */
 export const getContentLinks = cache(async (): Promise<ContentLink[]> => {
+  try {
+    return await cachedContentLinks();
+  } catch {
+    return [];
+  }
+});
+
+const cachedContentLinks = unstable_cache(
+  async (): Promise<ContentLink[]> => {
   const db = getPublicClient();
   if (!db) return [];
 
@@ -62,7 +72,10 @@ export const getContentLinks = cache(async (): Promise<ContentLink[]> => {
   } catch {
     return [];
   }
-});
+  },
+  ["content-links-v1"],
+  { tags: [CONTENT_TAG], revalidate: 600 },
+);
 
 /** The fields every detail page needs, whatever the underlying entity is. */
 export interface DetailView {
@@ -240,14 +253,14 @@ function postView(w: Writing): DetailView {
       ...(w.externalUrl ? [{ label: "original", value: w.source ?? "Read there", href: w.externalUrl }] : []),
     ],
     tech: [],
-    readingMinutes: readingMinutes(w.body),
+    readingMinutes: w.hasBody ? w.readingMinutes : readingMinutes(w.body),
     path: entityPath("posts", w.slug),
   };
 }
 
 /** Returns null for an unknown or unpublished slug — the route turns that into a 404. */
 export async function getDetail(type: EntityType, slug: string): Promise<DetailView | null> {
-  const p = await getPortfolio();
+  const p = await getSitePortfolio();
 
   switch (type) {
     case "experience": {
@@ -276,14 +289,17 @@ export async function getDetail(type: EntityType, slug: string): Promise<DetailV
     }
     case "posts": {
       const row = p.writing.find((x) => x.slug === slug);
-      return row ? postView(row) : null;
+      if (!row) return null;
+      // The one place a post's body is needed: its own page.
+      const bodies = await getWritingBodies();
+      return postView({ ...row, body: bodies[slug] ?? [] });
     }
   }
 }
 
 /** Slugs for generateStaticParams. Unpublished rows never reach here (RLS). */
 export async function getSlugs(type: EntityType): Promise<string[]> {
-  const p = await getPortfolio();
+  const p = await getSitePortfolio();
   const source =
     type === "experience" ? p.experience
     : type === "projects" ? p.projects
@@ -305,7 +321,7 @@ export async function getSlugs(type: EntityType): Promise<string[]> {
 
 /** Posts explicitly linked to this entity via content_links. */
 export async function getRelatedPosts(type: EntityType, slug: string): Promise<Writing[]> {
-  const [p, links] = await Promise.all([getPortfolio(), getContentLinks()]);
+  const [p, links] = await Promise.all([getSitePortfolio(), getContentLinks()]);
   const wanted = new Set(
     links.filter((l) => l.targetType === type && l.targetSlug === slug).map((l) => l.postSlug),
   );
@@ -336,7 +352,7 @@ export interface SkillEvidence {
   the skill whose name is "PyTorch" without anyone maintaining a third list.
 */
 export async function getSkillEvidence(skill: Skill): Promise<SkillEvidence> {
-  const [p, posts] = await Promise.all([getPortfolio(), getRelatedPosts("skills", skill.slug)]);
+  const [p, posts] = await Promise.all([getSitePortfolio(), getRelatedPosts("skills", skill.slug)]);
   const needle = skill.name.toLowerCase();
   const matches = (tech: string[]) => tech.some((t) => t.toLowerCase() === needle);
 
@@ -373,12 +389,12 @@ export interface BlogEntry {
   blog index entry that opens onto a bare heading is worse than no entry.
 */
 export async function getBlogEntries(): Promise<BlogEntry[]> {
-  const p = await getPortfolio();
+  const p = await getSitePortfolio();
   const entries: BlogEntry[] = [];
 
   for (const w of p.writing) {
     // An external post needs no body; an internal one is only real once written.
-    if (!w.externalUrl && w.body.length === 0) continue;
+    if (!w.externalUrl && !w.hasBody) continue;
     if (!w.showInBlogList) continue;
 
     entries.push({
@@ -390,7 +406,7 @@ export async function getBlogEntries(): Promise<BlogEntry[]> {
       externalUrl: w.externalUrl,
       source: w.source,
       publishedAt: w.publishedAt,
-      readingMinutes: readingMinutes(w.body),
+      readingMinutes: w.readingMinutes,
       path: entityPath("posts", w.slug),
     });
   }
@@ -493,7 +509,12 @@ function bodyMedia(body: Block[]) {
 }
 
 export async function getBlogCards(): Promise<BlogCard[]> {
-  const [p, entries, links] = await Promise.all([getPortfolio(), getBlogEntries(), getContentLinks()]);
+  const [p, entries, links, postBodies] = await Promise.all([
+    getSitePortfolio(),
+    getBlogEntries(),
+    getContentLinks(),
+    getWritingBodies(),
+  ]);
 
   const label = {
     experience: new Map(p.experience.map((e) => [e.slug, `${e.role} · ${e.company}`])),
@@ -501,7 +522,8 @@ export async function getBlogCards(): Promise<BlogCard[]> {
     skills: new Map(p.skills.map((x) => [x.slug, x.name])),
   };
   const bodies = new Map<string, { body: Block[]; hero?: string }>();
-  for (const w of p.writing) bodies.set(`posts:${w.slug}`, { body: w.body, hero: w.heroImageUrl ?? w.imageUrl });
+  for (const w of p.writing)
+    bodies.set(`posts:${w.slug}`, { body: postBodies[w.slug] ?? [], hero: w.heroImageUrl ?? w.imageUrl });
   for (const e of p.experience) bodies.set(`experience:${e.slug}`, { body: e.body, hero: e.heroImageUrl });
   for (const x of p.projects) bodies.set(`projects:${x.slug}`, { body: x.body, hero: x.heroImageUrl });
   for (const x of p.skills) bodies.set(`skills:${x.slug}`, { body: x.body, hero: x.heroImageUrl });
@@ -573,7 +595,7 @@ export function seriesSlug(name: string): string {
 }
 
 export async function getPostContext(slug: string): Promise<PostContext | null> {
-  const [p, cards] = await Promise.all([getPortfolio(), getBlogCards()]);
+  const [p, cards] = await Promise.all([getSitePortfolio(), getBlogCards()]);
   const post = p.writing.find((w) => w.slug === slug);
   if (!post) return null;
   const me = cards.find((c) => c.type === "posts" && c.slug === slug);
@@ -605,12 +627,13 @@ export async function getPostContext(slug: string): Promise<PostContext | null> 
     .slice(0, 3)
     .map((x) => x.c);
 
-  return { toc: tableOfContents(post.body), skills: me?.skills ?? [], experience: me?.experience ?? [], series, related };
+  const body = (await getWritingBodies())[slug] ?? [];
+  return { toc: tableOfContents(body), skills: me?.skills ?? [], experience: me?.experience ?? [], series, related };
 }
 
 /** Every detail page that exists, for the sitemap. */
 export async function getAllDetailPaths(): Promise<string[]> {
-  const p: Portfolio = await getPortfolio();
+  const p: Portfolio = await getSitePortfolio();
   return [
     ...p.experience.map((e) => entityPath("experience", e.slug)),
     ...p.projects.map((x) => entityPath("projects", x.slug)),
@@ -619,6 +642,6 @@ export async function getAllDetailPaths(): Promise<string[]> {
     ...p.education.filter(educationHasPage).map((x) => entityPath("education", x.slug)),
     ...p.certifications.map((x) => entityPath("certifications", x.slug)),
     // External-only posts have no page here, so they don't belong in the sitemap.
-    ...p.writing.filter((w) => w.body.length > 0).map((w) => entityPath("posts", w.slug)),
+    ...p.writing.filter((w) => w.hasBody).map((w) => entityPath("posts", w.slug)),
   ];
 }

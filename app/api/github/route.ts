@@ -1,4 +1,4 @@
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { getGitHubStats } from "@/lib/github/service";
 
 /*
@@ -8,7 +8,7 @@ import { getGitHubStats } from "@/lib/github/service";
   expected single rate-limit point.
 */
 export async function GET() {
-  const { profile } = await getPortfolio();
+  const { profile } = await getSitePortfolio();
   const username = profile.githubUsername;
 
   if (!username) {

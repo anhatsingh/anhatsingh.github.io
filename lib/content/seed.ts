@@ -1,4 +1,4 @@
-import type { Block } from "./blocks";
+import { readingMinutes, type Block } from "./blocks";
 import type { Portfolio } from "./types";
 
 /*
@@ -235,5 +235,10 @@ export const seedPortfolio: Portfolio = {
     ...e,
   })),
   certifications: withDetail(rawSeed.certifications),
-  writing: withDetail(rawSeed.writing).map((w) => ({ ...w, featured: false })),
+  writing: withDetail(rawSeed.writing).map((w) => ({
+    ...w,
+    featured: false,
+    hasBody: w.body.length > 0,
+    readingMinutes: readingMinutes(w.body),
+  })),
 };

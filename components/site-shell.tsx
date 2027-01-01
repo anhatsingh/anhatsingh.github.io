@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ResumeButton } from "@/components/chat/resume-button";
 import { TalkButton } from "@/components/chat/talk-button";
 import { TourButton } from "@/components/chat/tour-button";
@@ -79,12 +80,12 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
             </a>
           ))}
           {/* A page, not a section, so a plain link and no smooth scroll. */}
-          <a
+          <Link
             href="/blog"
             className="font-mono text-xs uppercase tracking-widest text-muted transition-colors hover:text-accent"
           >
             Blog
-          </a>
+          </Link>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -97,12 +98,12 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
             leaves the actions contiguous at the other.
           */}
           {/* The section links are desktop-only; the blog is worth a link on a phone too. */}
-          <a
+          <Link
             href="/blog"
             className="font-mono text-[11px] uppercase tracking-widest text-muted hover:text-accent md:hidden"
           >
             Blog
-          </a>
+          </Link>
           <ThemeToggle />
 
           {focusedSection && (

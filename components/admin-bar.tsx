@@ -1,7 +1,31 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { signOut } from "@/app/admin/actions";
+import { currentAdminEmail } from "@/app/admin-session";
+
+/*
+  Loads the bar after the page is on screen, so pages can be cached.
+
+  Asks the server only when a Supabase auth cookie exists: a visitor who has
+  never signed in sends nothing. The server verifies the session and the
+  allow-list; a cookie alone shows nothing.
+*/
+export function AdminBarSlot() {
+  const [email, setEmail] = useState<string | null>(null);
+  useEffect(() => {
+    if (!/(?:^|;\s*)sb-[^=]*-auth-token/.test(document.cookie)) return;
+    let live = true;
+    currentAdminEmail()
+      .then((e) => live && setEmail(e))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return email ? <AdminBar email={email} /> : null;
+}
 
 /*
   A slim bar across the top of the public site when Anhat is signed in.

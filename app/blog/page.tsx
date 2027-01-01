@@ -3,13 +3,13 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { getBlogCards } from "@/lib/content/entities";
 import { BlogBrowser } from "@/components/blog/blog-browser";
 import { BlogChrome } from "@/components/blog/blog-chrome";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { SITE_URL, absoluteUrl } from "@/lib/seo";
 
 export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { profile } = await getPortfolio();
+  const { profile } = await getSitePortfolio();
   const title = "Blog";
   const description = `Notes and write-ups by ${profile.name} — on system design, data platforms, AI features and what broke along the way.`;
 
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BlogIndex() {
-  const [entries, portfolio] = await Promise.all([getBlogCards(), getPortfolio()]);
+  const [entries, portfolio] = await Promise.all([getBlogCards(), getSitePortfolio()]);
   const { profile } = portfolio;
 
   const jsonLd = {

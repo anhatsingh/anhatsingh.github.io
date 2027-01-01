@@ -5,7 +5,7 @@ import { DetailLayout } from "@/components/detail/detail-layout";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getDetail, getSkillEvidence, getSlugs, type SkillEvidence } from "@/lib/content/entities";
 import { detailJsonLd, detailMetadata } from "@/lib/content/detail-meta";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 import { entityPath } from "@/lib/content/types";
 
 export const revalidate = 60;
@@ -38,7 +38,7 @@ export async function generateMetadata({
 }
 
 async function getSkillEvidenceFor(slug: string): Promise<SkillEvidence> {
-  const p = await getPortfolio();
+  const p = await getSitePortfolio();
   const skill = p.skills.find((s) => s.slug === slug);
   if (!skill) return { experience: [], projects: [], education: [], posts: [] };
   return getSkillEvidence(skill);

@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 
 /*
   The card that appears when the site is shared — LinkedIn, Slack, WhatsApp,
@@ -16,7 +16,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function OpengraphImage() {
-  const { profile } = await getPortfolio();
+  const { profile } = await getSitePortfolio();
 
   return new ImageResponse(
     (

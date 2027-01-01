@@ -4,15 +4,15 @@ import { DetailLayout } from "@/components/detail/detail-layout";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getDetail, getPostContext } from "@/lib/content/entities";
 import { detailJsonLd, detailMetadata } from "@/lib/content/detail-meta";
-import { getPortfolio } from "@/lib/content";
+import { getSitePortfolio } from "@/lib/content";
 
 export const revalidate = 60;
 
 export async function generateStaticParams() {
   // Only posts with a body get a page here. An external-only post has nothing
   // to render, so it must not become an empty route.
-  const p = await getPortfolio();
-  return p.writing.filter((w) => w.body.length > 0).map((w) => ({ slug: w.slug }));
+  const p = await getSitePortfolio();
+  return p.writing.filter((w) => w.hasBody).map((w) => ({ slug: w.slug }));
 }
 
 export async function generateMetadata({
