@@ -40,7 +40,7 @@
 \addtolength{\evensidemargin}{-0.75in}
 \addtolength{\textwidth}{1.5in}
 \addtolength{\topmargin}{-.7in}
-\addtolength{\textheight}{1.25in}
+\addtolength{\textheight}{1.4in}
 
 \urlstyle{same}
 \setlength{\tabcolsep}{0in}
@@ -65,7 +65,8 @@
 \pdfgentounicode=1
 
 % Improve spacing/readability while staying ATS-friendly
-\titlespacing*{\section}{0pt}{6pt}{4pt}
+% Tight on purpose: every resume has to fit one page.
+\titlespacing*{\section}{0pt}{4pt}{2pt}
 
 %-------------------------
 % Custom commands
@@ -73,34 +74,42 @@
   \item\small{#1}
 }
 
-\newcommand{\resumeSubheadingSingleLine}[3]{
-  \item
-    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
-      \textbf{#1} | \textbf{#2} & #3 \\
-    \end{tabular*}
+% A heading and its dates on one row. The heading is a fixed-width paragraph
+% that wraps, not an "l" column: an "l" column grows with its text, and a long
+% degree or project name pushed the dates past the right margin, where they
+% were cut off in the PDF and in the text an ATS reads ("Jan 2023 - May 20").
+% The date column is sized to the longest date it ever holds.
+\newlength{\resumeDateWidth}
+\settowidth{\resumeDateWidth}{\small Mmm 0000 - Mmm 0000}
+\newcommand{\resumeHeadingRow}[2]{%
+  \begin{tabular*}{0.97\textwidth}[t]{@{}p{\dimexpr0.97\textwidth-\resumeDateWidth-1.5em\relax}@{\extracolsep{\fill}}r@{}}
+    \raggedright #1 & #2 \tabularnewline
+  \end{tabular*}%
 }
 
+\newcommand{\resumeSubheadingSingleLine}[3]{
+  \item
+    \resumeHeadingRow{\textbf{#1} | \textbf{#2}}{#3}
+}
+
+% The score is optional: with none, no dangling " |" after the institution.
 \newcommand{\resumeSubheadingSingleLineItalicStyle}[4]{
   \item
-    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
-      \textbf{#1}, \emph{#2} | #3 & #4 \\
-    \end{tabular*}
+    \resumeHeadingRow{\textbf{#1}, \emph{#2}\if\relax\detokenize{#3}\relax\else{} | #3\fi}{#4}
 }
 
 \newcommand{\resumeProjectHeading}[2]{
   \item
-    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
-      \small #1 & #2 \\
-    \end{tabular*}
+    \resumeHeadingRow{\small #1}{\small #2}
 }
 
 \renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
 
-\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}, itemsep=3pt, topsep=3pt, parsep=0pt, partopsep=0pt]}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}, itemsep=1pt, topsep=1pt, parsep=0pt, partopsep=0pt]}
 \newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
 
 % Bullet list for a role/company
-\newcommand{\resumeItemListStart}{\begin{itemize}[leftmargin=0.18in, itemsep=2pt, topsep=2pt, parsep=0pt, partopsep=0pt]}
+\newcommand{\resumeItemListStart}{\begin{itemize}[leftmargin=0.18in, itemsep=0.5pt, topsep=1pt, parsep=0pt, partopsep=0pt]}
 \newcommand{\resumeItemListEnd}{\end{itemize}}
 
 %-------------------------------------------

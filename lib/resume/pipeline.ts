@@ -1,7 +1,8 @@
 import { getPortfolio } from "@/lib/content";
 import { confirmFidelity, reviseResume } from "@/lib/ai/resume";
 import { auditExtractionDetailed, hasErrors, type AuditFinding, type AuditStep } from "@/lib/resume/audit";
-import { compileTex, type CompileTrace } from "@/lib/resume/compile";
+import { compileTex, type CompileResult, type CompileTrace } from "@/lib/resume/compile";
+import { finaliseResume } from "@/lib/resume/finalise";
 import { renderResume } from "@/lib/resume/render";
 import { saveResume } from "@/lib/resume/store";
 import { uploadResumePdf } from "@/lib/storage";
@@ -64,6 +65,107 @@ function summarise(steps: AuditStep[]): string {
     : `${steps.length} checks over ${examined} items — all clean`;
 }
 
+/*
+  One page, always.
+
+  The prompt asks for one page, but a model cannot see how long its text runs
+  once typeset, so this measures and cuts: compile, and while it runs over,
+  drop one bullet and compile again. The cut is always the last bullet, since
+  the draft puts the strongest first, from the entry with the most bullets,
+  older entries first when they tie, and never a role's only bullet. Projects
+  give way before roles, and achievements past two before either.
+*/
+function trimOne(resume: Resume): { resume: Resume; cut: string } | null {
+  if (resume.achievements.length > 2) {
+    return {
+      resume: { ...resume, achievements: resume.achievements.slice(0, -1) },
+      cut: `achievement: ${resume.achievements.at(-1)!.text}`,
+    };
+  }
+
+  const project = resume.projects
+    .map((p, i) => ({ i, n: p.bullets.length }))
+    .filter((p) => p.n > 1)
+    .sort((a, b) => b.n - a.n || b.i - a.i)[0];
+  if (project) {
+    const p = resume.projects[project.i];
+    return {
+      resume: {
+        ...resume,
+        projects: resume.projects.map((q, i) => (i === project.i ? { ...q, bullets: q.bullets.slice(0, -1) } : q)),
+      },
+      cut: `${p.name}: ${p.bullets.at(-1)!.text}`,
+    };
+  }
+
+  const role = resume.experience
+    .map((e, i) => ({ i, n: e.bullets.length }))
+    .filter((e) => e.n > 1)
+    .sort((a, b) => b.n - a.n || b.i - a.i)[0];
+  if (role && resume.experience[role.i].bullets.length > 2) {
+    const e = resume.experience[role.i];
+    return {
+      resume: {
+        ...resume,
+        experience: resume.experience.map((q, i) => (i === role.i ? { ...q, bullets: q.bullets.slice(0, -1) } : q)),
+      },
+      cut: `${e.title}, ${e.company}: ${e.bullets.at(-1)!.text}`,
+    };
+  }
+
+  if (resume.projects.length) {
+    return { resume: { ...resume, projects: resume.projects.slice(0, -1) }, cut: `project: ${resume.projects.at(-1)!.name}` };
+  }
+
+  if (role) {
+    const e = resume.experience[role.i];
+    return {
+      resume: {
+        ...resume,
+        experience: resume.experience.map((q, i) => (i === role.i ? { ...q, bullets: q.bullets.slice(0, -1) } : q)),
+      },
+      cut: `${e.title}, ${e.company}: ${e.bullets.at(-1)!.text}`,
+    };
+  }
+
+  if (resume.achievements.length) {
+    return {
+      resume: { ...resume, achievements: resume.achievements.slice(0, -1) },
+      cut: `achievement: ${resume.achievements.at(-1)!.text}`,
+    };
+  }
+  return null;
+}
+
+const MAX_TRIMS = 12;
+
+async function* compileOnePage(
+  start: Resume,
+): AsyncGenerator<PipelineEvent, { resume: Resume; compiled: CompileResult }> {
+  let resume = start;
+  let compiled = await compileTex(renderResume(resume));
+  yield { type: "compiled", trace: compiled.trace, ok: compiled.ok };
+
+  for (let n = 0; compiled.ok && compiled.pages > 1 && n < MAX_TRIMS; n++) {
+    const next = trimOne(resume);
+    if (!next) break;
+    yield { type: "note", message: `${compiled.pages} pages — cut ${next.cut}` };
+    resume = next.resume;
+    compiled = await compileTex(renderResume(resume));
+    yield { type: "compiled", trace: compiled.trace, ok: compiled.ok };
+  }
+  return { resume, compiled };
+}
+
+/** Education, skills and links from the record; see lib/resume/finalise.ts. */
+async function* finalise(resume: Resume, jobDescription: string): AsyncGenerator<PipelineEvent, Resume> {
+  const done = await finaliseResume(resume, jobDescription, await getPortfolio());
+  if (done.dropped.length) {
+    yield { type: "note", message: `Skills the record doesn't name, left out: ${done.dropped.join(", ")}` };
+  }
+  return done.resume;
+}
+
 /**
  * Compiles a draft, reads the PDF back, and fixes what is wrong.
  *
@@ -82,13 +184,13 @@ export async function* runCheck(input: {
   resume: Resume;
   jobDescription: string;
 }): AsyncGenerator<PipelineEvent> {
-  yield { type: "stage", stage: "render", message: "Rendering LaTeX from the draft" };
-  const tex = renderResume(input.resume);
-  yield { type: "note", message: `${(tex.length / 1024).toFixed(1)}KB of LaTeX` };
+  yield { type: "stage", stage: "render", message: "Filling in education, skills and links from the record" };
+  const finalised = yield* finalise(input.resume, input.jobDescription);
 
-  yield { type: "stage", stage: "compile", message: "Compiling — two passes, then extracting the text" };
-  const compiled = await compileTex(tex);
-  yield { type: "compiled", trace: compiled.trace, ok: compiled.ok };
+  yield { type: "stage", stage: "compile", message: "Compiling — two passes, then extracting the text, cutting to one page" };
+  const fitted = yield* compileOnePage(finalised);
+  const compiled = fitted.compiled;
+  input = { ...input, resume: fitted.resume };
 
   if (!compiled.ok) {
     yield { type: "failed", error: `LaTeX: ${compiled.error}` };
@@ -153,8 +255,11 @@ export async function* runCheck(input: {
     return;
   }
 
-  const recompiled = await compileTex(renderResume(revision.resume));
-  yield { type: "compiled", trace: recompiled.trace, ok: recompiled.ok };
+  // The revision regenerates the whole object, so the record's parts go back on.
+  const refinalised = yield* finalise(revision.resume, input.jobDescription);
+  const refitted = yield* compileOnePage(refinalised);
+  const recompiled = refitted.compiled;
+  revision.resume = refitted.resume;
 
   if (!recompiled.ok) {
     // The revision broke the build, so the original stands — better a document
@@ -220,7 +325,8 @@ export async function* runSave(input: {
   }
 
   yield { type: "stage", stage: "compile", message: "Compiling the document that will be published" };
-  const compiled = await compileTex(renderResume(input.resume));
+  // The published PDF carries the variant's slug on every site link.
+  const compiled = await compileTex(renderResume(input.resume, { campaign: input.meta.slug }));
   yield { type: "compiled", trace: compiled.trace, ok: compiled.ok };
 
   if (!compiled.ok) {

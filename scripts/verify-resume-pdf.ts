@@ -20,7 +20,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compileTex } from "../lib/resume/compile";
-import { escapeLatex, renderResume, renderRich, unsupportedCharacters } from "../lib/resume/render";
+import { escapeLatex, renderResume, renderRich, trackedUrl, unsupportedCharacters } from "../lib/resume/render";
+import { SITE_URL } from "../lib/seo";
 import {
   auditExtraction,
   auditExtractionDetailed,
@@ -293,6 +294,28 @@ check("headings are canonical",
 // company first.
 check("title precedes company in the heading",
   tex.indexOf("{Founding Engineer}{Mavenzeit}") > -1);
+{
+  // Every link to the site is tagged so a visit from the PDF is attributed;
+  // the "&" between tags must reach \href escaped or the compile stops.
+  const post = `${SITE_URL}/blog/some-post`;
+  const tagged = trackedUrl(post, { campaign: "data-eng" });
+  check("a site link gets the resume's tags",
+    tagged === `${post}?utm_source=resume&utm_medium=pdf&utm_campaign=data-eng`, tagged);
+  check("a link elsewhere is left alone",
+    trackedUrl("https://github.com/someone", { campaign: "x" }) === "https://github.com/someone");
+  const linked: Resume = {
+    ...fixture,
+    header: { ...fixture.header, website: `${SITE_URL}/` },
+    experience: fixture.experience.map((e) => ({ ...e, link: post })),
+  };
+  const linkedTex = renderResume(linked, { campaign: "data-eng" });
+  check("write-up links are tagged, with & escaped",
+    linkedTex.includes(`\\href{${post}?utm_source=resume\\&utm_medium=pdf\\&utm_campaign=data-eng}`));
+  check("the header links to the site, tagged",
+    linkedTex.includes(`\\href{${SITE_URL}/?utm_source=resume\\&utm_medium=pdf\\&utm_campaign=data-eng}`));
+  check("no bare & reaches an href",
+    !/\\href\{[^}]*[^\\]&/.test(linkedTex));
+}
 check("no nested project headings inside experience",
   !tex.slice(tex.indexOf("\\section{Experience}"), tex.indexOf("\\section{Projects}"))
     .includes("\\resumeProjectHeading"));

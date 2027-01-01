@@ -286,11 +286,11 @@ export function auditExtractionDetailed(
       }]
     : []);
 
-  record("length", "Page count", 1, pages > 2
+  record("length", "Page count", 1, pages > 1
     ? [{
         severity: "error",
         check: "length",
-        detail: `${pages} pages. Cut bullets until it fits two.`,
+        detail: `${pages} pages. Cut bullets until it fits one.`,
       }]
     : []);
 

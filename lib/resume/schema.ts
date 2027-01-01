@@ -130,9 +130,35 @@ export const resumeSchema = z.object({
     .max(8),
 
   achievements: z.array(richTextSchema).max(5).describe("May be empty."),
+
+  /*
+    Course titles for a "Relevant coursework" line under Education. Only titles
+    the record holds survive (lib/resume/finalise.ts); an empty array prints
+    nothing.
+  */
+  coursework: z
+    .array(z.string().min(2).max(90))
+    .max(8)
+    .describe("Titles of courses from the source's Coursework list, exactly as written there. May be empty."),
 });
 
-export type Resume = z.infer<typeof resumeSchema>;
+type Drafted = z.infer<typeof resumeSchema>;
+
+/*
+  A link is added after drafting, never by the model: lib/resume/finalise.ts
+  picks the site's own write-up for each role and project. It is left out of
+  resumeSchema so the model has no field in which to make up a URL.
+*/
+type Linked = { link?: string | null };
+
+export type Resume = Omit<Drafted, "header" | "experience" | "projects" | "coursework"> & {
+  /** Optional on the stored type: resumes saved before it existed have none. */
+  coursework?: string[];
+  /** The site's address, from the profile: the one contact link that is tracked. */
+  header: Drafted["header"] & { website?: string | null };
+  experience: (Drafted["experience"][number] & Linked)[];
+  projects: (Drafted["projects"][number] & Linked)[];
+};
 
 /*
   Keywords describe the role a saved variant targets, and are what a visitor's

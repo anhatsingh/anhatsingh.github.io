@@ -1,6 +1,47 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { taggedUrl } from "@/lib/analytics/source";
+import { SITE_URL } from "@/lib/seo";
 import type { Resume, RichText } from "./schema";
+
+/*
+  Every link to this site is tagged, so a visit from a resume is attributed to
+  it: utm_source=resume and utm_medium=pdf, the admin link builder's "Résumé
+  PDF" preset, and utm_campaign set to the variant's slug so the visit log
+  shows which resume was opened. Tagging happens here, at render time, because
+  the slug is only final at save; the stored resume keeps plain links.
+  Links elsewhere (LinkedIn, GitHub) are left alone: this site can't see them.
+*/
+export interface RenderOptions {
+  /** The variant's slug. Absent for a preview, which is never sent out. */
+  campaign?: string;
+}
+
+const SITE_HOST = new URL(SITE_URL).host.replace(/^www\./, "");
+
+export function trackedUrl(url: string, options: RenderOptions = {}): string {
+  let host: string;
+  try {
+    host = new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+  if (host !== SITE_HOST) return url;
+  return taggedUrl(url, { source: "resume", medium: "pdf", campaign: options.campaign });
+}
+
+/** The characters a tagged site URL uses; anything else is not rendered. */
+const SAFE_URL = /^https:\/\/[A-Za-z0-9./_?=&-]+$/;
+
+/*
+  A URL as \href's first argument. "&" has to be "\&": these links sit inside
+  macro arguments and tables, where a bare "&" stops the compile. hyperref
+  writes "\&" into the PDF as a plain "&", which scripts/verify-resume-pdf.ts
+  and the link check in the pipeline notes confirm.
+*/
+function hrefUrl(url: string): string {
+  return url.replace(/&/g, "\\&");
+}
 
 /*
   Resume object -> LaTeX.
@@ -154,7 +195,7 @@ function section(title: string, body: string): string {
   return `\n\\section{${escapeLatex(title)}}\n${body}\n`;
 }
 
-function header(resume: Resume): string {
+function header(resume: Resume, options: RenderOptions): string {
   const h = resume.header;
 
   /*
@@ -168,14 +209,34 @@ function header(resume: Resume): string {
   parts.push(`\\href{mailto:${escapeLatex(h.email)}}{${escapeLatex(h.email)}}`);
   if (h.linkedin) parts.push(`\\href{https://${escapeLatex(h.linkedin)}}{${escapeLatex(h.linkedin)}}`);
   if (h.github) parts.push(`\\href{https://${escapeLatex(h.github)}}{${escapeLatex(h.github)}}`);
+  if (h.website) {
+    const url = trackedUrl(h.website, options);
+    if (SAFE_URL.test(url)) {
+      parts.push(`\\href{${hrefUrl(url)}}{${escapeLatex(h.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}}`);
+    }
+  }
 
   return [
     "\\begin{center}",
-    `    {\\Huge \\textbf{${escapeLatex(h.name)}}}\\\\[2pt]`,
+    `    {\\huge \\textbf{${escapeLatex(h.name)}}}\\\\[1pt]`,
     `    \\small ${parts.join(" \\quad | \\quad ")}`,
     "\\end{center}",
-    "\\vspace{-6pt}",
+    "\\vspace{-8pt}",
   ].join("\n");
+}
+
+/*
+  A link to the site's write-up for a role or project, as a small visible
+  label: a hidden link on the heading is lost the moment the PDF is printed,
+  and a visible bare URL eats a line. Only plain site URLs get through; every
+  one comes from lib/resume/finalise.ts, never from the model, but the check
+  keeps a stray % or # from reaching \href.
+*/
+function writeUp(link: string | null | undefined, options: RenderOptions): string {
+  const url = link ? trackedUrl(link, options) : "";
+  if (!url || !SAFE_URL.test(url)) return "";
+  // \textnormal: the role heading around it is bold.
+  return ` \\enspace\\textnormal{\\footnotesize\\href{${hrefUrl(url)}}{\\underline{Write-up}}}`;
 }
 
 function bulletList(bullets: RichText[]): string {
@@ -187,7 +248,7 @@ function bulletList(bullets: RichText[]): string {
   ].join("\n");
 }
 
-export function renderResume(resume: Resume): string {
+export function renderResume(resume: Resume, options: RenderOptions = {}): string {
   const education = resume.education.length
     ? [
         "  \\resumeSubHeadingListStart",
@@ -197,6 +258,9 @@ export function renderResume(resume: Resume): string {
               e.institution,
             )}}{${escapeLatex(e.score ?? "")}}{${escapeLatex(e.years)}}`,
         ),
+        ...(resume.coursework?.length
+          ? [`    \\item\\small{\\textbf{Relevant coursework}: ${resume.coursework.map(escapeLatex).join(", ")}}`]
+          : []),
         "  \\resumeSubHeadingListEnd",
       ].join("\n")
     : "";
@@ -208,7 +272,7 @@ export function renderResume(resume: Resume): string {
           [
             `    \\resumeSubheadingSingleLine\n      {${escapeLatex(role.title)}}{${escapeLatex(
               role.company,
-            )}}{${escapeLatex(role.dates)}}`,
+            )}${writeUp(role.link, options)}}{${escapeLatex(role.dates)}}`,
             bulletList(role.bullets),
           ]
             .filter(Boolean)
@@ -222,7 +286,7 @@ export function renderResume(resume: Resume): string {
     ? [
         "  \\resumeSubHeadingListStart",
         ...resume.projects.map((p) => {
-          const name = `\\textbf{${escapeLatex(p.name)}}${p.context ? ` | ${escapeLatex(p.context)}` : ""}`;
+          const name = `\\textbf{${escapeLatex(p.name)}}${p.context ? ` | ${escapeLatex(p.context)}` : ""}${writeUp(p.link, options)}`;
           return [
             `    \\resumeProjectHeading\n      {${name}}{${escapeLatex(p.dates ?? "")}}`,
             bulletList(p.bullets),
@@ -248,7 +312,7 @@ export function renderResume(resume: Resume): string {
 
   const achievements = resume.achievements.length
     ? [
-        "\\begin{itemize}[leftmargin=0.18in, itemsep=2pt, topsep=2pt, parsep=0pt, partopsep=0pt]",
+        "\\begin{itemize}[leftmargin=0.18in, itemsep=0.5pt, topsep=1pt, parsep=0pt, partopsep=0pt]",
         ...resume.achievements.map((a) => `  \\item\\small{${renderRich(a)}}`),
         "\\end{itemize}",
       ].join("\n")
@@ -256,7 +320,7 @@ export function renderResume(resume: Resume): string {
 
   return [
     preamble(),
-    header(resume),
+    header(resume, options),
     // Canonical headings. ATS look for these exact words; "Selected
     // Achievements" and the like reduce the odds of a section being recognised.
     section("Summary", `\\noindent\n${renderRich(resume.summary)}`),
