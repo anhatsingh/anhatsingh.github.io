@@ -4,15 +4,17 @@ import { DetailLayout } from "@/components/detail/detail-layout";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getDetail, getPostContext } from "@/lib/content/entities";
 import { detailJsonLd, detailMetadata } from "@/lib/content/detail-meta";
-import { getSitePortfolio } from "@/lib/content";
 
 export const revalidate = 60;
 
-export async function generateStaticParams() {
-  // Only posts with a body get a page here. An external-only post has nothing
-  // to render, so it must not become an empty route.
-  const p = await getSitePortfolio();
-  return p.writing.filter((w) => w.hasBody).map((w) => ({ slug: w.slug }));
+/*
+  No post is rendered at build time. With several hundred long posts the build
+  ran out of memory; each post page is rendered on its first visit instead,
+  cached, and regenerated in the background like every other page.
+  An external-only post (no body) still 404s or redirects in the page below.
+*/
+export function generateStaticParams() {
+  return [];
 }
 
 export async function generateMetadata({
