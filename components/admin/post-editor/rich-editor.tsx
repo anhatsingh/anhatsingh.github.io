@@ -163,6 +163,9 @@ export function RichEditor({
   const menu = useRef({ slash, slashItems, active });
   menu.current = { slash, slashItems, active };
 
+  // For handlers ProseMirror captures once at setup, like handlePaste.
+  const editorRef = useRef<Editor | null>(null);
+
   const editor = useEditor({
     // Next renders this on the server first; ProseMirror needs the DOM.
     immediatelyRender: false,
@@ -184,6 +187,24 @@ export function RichEditor({
       attributes: {
         class: "post-editor-doc reading min-h-[28rem] px-6 py-5 outline-none",
         "aria-label": "Post body",
+      },
+      /*
+        Plain-text markdown with a ``` fence or an indented list is read as
+        markdown: the fence becomes a code block (or, for mermaid, a
+        diagram) and the list keeps its nesting. Pasted as text, both would
+        arrive as flat lines of backticks and hyphens. Anything the
+        clipboard also carries as HTML is left to the editor's own paste,
+        which already keeps that structure.
+      */
+      handlePaste: (_view, event) => {
+        const data = event.clipboardData;
+        if (!data || data.getData("text/html")) return false;
+        const text = data.getData("text/plain");
+        if (!/^```/m.test(text) && !/^[ \t]+([-*•]|\d+[.)])\s/m.test(text)) return false;
+        const doc = blocksToDoc([{ type: "text", markdown: text.replace(/\r\n?/g, "\n") }]);
+        if (!doc.content?.length) return false;
+        editorRef.current?.chain().focus().insertContent(doc.content).run();
+        return true;
       },
       handleKeyDown: (_view, event) => {
         const { slash: open, slashItems: items, active: i } = menu.current;
@@ -210,6 +231,8 @@ export function RichEditor({
     },
     onSelectionUpdate: ({ editor }) => detectSlash(editor),
   });
+
+  editorRef.current = editor;
 
   function detectSlash(ed: Editor) {
     const { $from, empty } = ed.state.selection;
@@ -293,6 +316,8 @@ export function RichEditor({
             quote: e.isActive("blockquote"),
             style: e.isActive("heading", { level: 2 }) ? "h2" : e.isActive("heading", { level: 3 }) ? "h3" : "p",
             canUndo: e.can().undo(),
+            canSink: e.can().sinkListItem("listItem"),
+            canLift: e.isActive("listItem") && e.can().liftListItem("listItem"),
             canRedo: e.can().redo(),
           }
         : null,
@@ -367,6 +392,12 @@ export function RichEditor({
         </ToolButton>
         <ToolButton label="Numbered list" active={state?.ol} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
           <span className="text-xs">1. —</span>
+        </ToolButton>
+        <ToolButton label="Indent list item" shortcut="Tab" disabled={!state?.canSink} onClick={() => editor?.chain().focus().sinkListItem("listItem").run()}>
+          <span className="text-xs">→</span>
+        </ToolButton>
+        <ToolButton label="Outdent list item" shortcut="⇧Tab" disabled={!state?.canLift} onClick={() => editor?.chain().focus().liftListItem("listItem").run()}>
+          <span className="text-xs">←</span>
         </ToolButton>
         <ToolButton label="Quote" active={state?.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>
           ❝

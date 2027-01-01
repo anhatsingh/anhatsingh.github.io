@@ -42,7 +42,14 @@ function palette() {
   };
 }
 
-export function Mermaid({ code }: { code: string }) {
+export function Mermaid({
+  code,
+  invalid = "source",
+}: {
+  code: string;
+  /** What a diagram that won't parse shows: its source (the page), or a short note (the editor, where the source is right above it). */
+  invalid?: "source" | "note";
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [failed, setFailed] = useState(false);
@@ -103,6 +110,9 @@ export function Mermaid({ code }: { code: string }) {
         // A unique id per render: mermaid caches by id, and a reused one
         // silently returns the previous drawing after a theme change.
         const id = `m${Math.random().toString(36).slice(2)}`;
+        // Checked first: render() on bad input leaves mermaid's error graphic
+        // in the document, which the editor would pile up on every keystroke.
+        if (!(await mermaid.parse(code, { suppressErrors: true }))) throw new Error("invalid diagram");
         const { svg: drawn } = await mermaid.render(id, code);
         if (!cancelled) {
           setSvg(drawn);
@@ -120,6 +130,14 @@ export function Mermaid({ code }: { code: string }) {
       cancelled = true;
     };
   }, [code, theme]);
+
+  if (failed && invalid === "note") {
+    return (
+      <p className="rounded-[var(--radius)] border border-dashed border-[var(--warn)]/50 px-3 py-2 font-mono text-[11px] uppercase tracking-widest text-[var(--warn)]">
+        Can&apos;t draw this yet: check the diagram&apos;s syntax
+      </p>
+    );
+  }
 
   if (failed) {
     return (

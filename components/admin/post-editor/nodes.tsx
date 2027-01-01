@@ -8,10 +8,11 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from "@tiptap/react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ImageField } from "../image-field";
 import { ATOM_NODES, EMPTY_ATOMS, atomToBlock } from "@/lib/admin/post-doc";
-import { normalizeVideoUrl } from "@/lib/content/blocks";
+import { Mermaid } from "@/components/blocks/mermaid";
+import { normalizeVideoUrl, type ImageLayout, type ImageSize } from "@/lib/content/blocks";
 
 /*
   The editor's non-prose blocks.
@@ -117,8 +118,25 @@ function useAtom(kind: Kind, props: NodeViewProps) {
   return { a, set, complete, frame: { selected: props.selected, onRemove: props.deleteNode } };
 }
 
+const LAYOUTS: Array<{ value: ImageLayout; label: string; glyph: ReactNode }> = [
+  { value: "full", label: "Full width", glyph: <><rect x="1" y="1" width="18" height="8" rx="1" /><path d="M1 12h18M1 15h12" /></> },
+  { value: "center", label: "Centred", glyph: <><rect x="5" y="1" width="10" height="8" rx="1" /><path d="M1 12h18M1 15h12" /></> },
+  { value: "left", label: "Left, text wraps", glyph: <><rect x="1" y="1" width="8" height="8" rx="1" /><path d="M11 2h8M11 5h8M11 8h6M1 12h18M1 15h12" /></> },
+  { value: "right", label: "Right, text wraps", glyph: <><rect x="11" y="1" width="8" height="8" rx="1" /><path d="M1 2h8M1 5h8M1 8h6M1 12h18M1 15h12" /></> },
+];
+const SIZES: Array<{ value: ImageSize; label: string }> = [
+  { value: "small", label: "S" },
+  { value: "medium", label: "M" },
+  { value: "large", label: "L" },
+];
+
 function ImageView(props: NodeViewProps) {
   const { a, set, complete, frame } = useAtom("image", props);
+  const layout = (a.layout as ImageLayout | null) ?? "full";
+  const size = (a.size as ImageSize | null) ?? "medium";
+  const chip = (on: boolean) =>
+    `rounded-[var(--radius)] border px-1.5 py-1 ${on ? "border-accent bg-accent/10 text-accent" : "border-hairline text-muted hover:text-text"}`;
+
   return (
     <Frame label="Image" incomplete={complete ? (a.alt ? undefined : "needs alt text") : "needs an image"} {...frame}>
       <ImageField
@@ -127,6 +145,44 @@ function ImageView(props: NodeViewProps) {
         defaultValue={String(a.url ?? "")}
         onValueChange={(url) => set({ url })}
       />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div role="group" aria-label="Image position" className="flex gap-1">
+          {LAYOUTS.map((l) => (
+            <button
+              key={l.value}
+              type="button"
+              title={l.label}
+              aria-label={l.label}
+              aria-pressed={layout === l.value}
+              onClick={() => set({ layout: l.value === "full" ? null : l.value })}
+              className={chip(layout === l.value)}
+            >
+              <svg viewBox="0 0 20 16" className="h-4 w-5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                {l.glyph}
+              </svg>
+            </button>
+          ))}
+        </div>
+        {layout !== "full" && (
+          <div role="group" aria-label="Image size" className="flex gap-1">
+            {SIZES.map((sz) => (
+              <button
+                key={sz.value}
+                type="button"
+                aria-label={`Size ${sz.value}`}
+                aria-pressed={size === sz.value}
+                onClick={() => set({ size: sz.value === "medium" ? null : sz.value })}
+                className={`${chip(size === sz.value)} min-w-7 font-mono text-[11px]`}
+              >
+                {sz.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+          {LAYOUTS.find((l) => l.value === layout)?.label}
+        </span>
+      </div>
       <Text label="Alt text: what the image shows (required)" value={a.alt} onChange={(alt) => set({ alt })} />
       <Text label="Caption (optional)" value={a.caption} onChange={(caption) => set({ caption })} />
     </Frame>
@@ -281,7 +337,7 @@ function atomNode(kind: Kind) {
   const keys = Object.keys(defaults).filter((k) => k !== "type");
   // Optional fields have no default in EMPTY_ATOMS but still need an attribute.
   const optional: Record<Kind, string[]> = {
-    image: ["caption"],
+    image: ["caption", "layout", "size"],
     video: ["caption"],
     github: ["note"],
     link: ["description"],
@@ -328,7 +384,17 @@ function atomNode(kind: Kind) {
     },
 
     addNodeView() {
-      return ReactNodeViewRenderer(VIEWS[kind]);
+      return ReactNodeViewRenderer(VIEWS[kind], {
+        // On the node's outer element, the document's own child, because a
+        // float only wraps the paragraphs after it if it is their sibling.
+        // Re-run on every update, so changing the layout moves it at once.
+        // Both always sent: Tiptap only ever sets these, never removes them,
+        // so "full" has to be said for a float to be undone.
+        attrs: ({ node }): Record<string, string> =>
+          kind === "image"
+            ? { "data-layout": String(node.attrs.layout ?? "full"), "data-size": String(node.attrs.size ?? "medium") }
+            : {},
+      });
     },
   });
 }
@@ -358,7 +424,7 @@ function CodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProp
           className="w-28 rounded-[var(--radius)] border border-hairline bg-bg px-2 py-0.5 font-mono text-[11px] outline-none focus:border-accent"
         />
         {language === "mermaid" ? (
-          <span className="font-mono text-[10px] uppercase tracking-widest text-accent">renders as a diagram</span>
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent">diagram · drawn below</span>
         ) : (
           <input
             value={String(node.attrs.filename ?? "")}
@@ -384,7 +450,32 @@ function CodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProp
       <pre className="overflow-x-auto p-4 font-mono text-[0.8125rem] leading-relaxed">
         <NodeViewContent<"code"> as="code" />
       </pre>
+      {language === "mermaid" && <DiagramPreview code={node.textContent} />}
     </NodeViewWrapper>
+  );
+}
+
+/**
+ * The diagram drawn under its source while it's written. Waits for a pause
+ * in typing: mermaid redraws the whole diagram, and half a line of syntax
+ * doesn't parse anyway.
+ */
+function DiagramPreview({ code }: { code: string }) {
+  const [settled, setSettled] = useState(code);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(code), 400);
+    return () => clearTimeout(t);
+  }, [code]);
+
+  return (
+    <div contentEditable={false} className="border-t border-hairline bg-bg p-3">
+      <span className="mb-2 block font-mono text-[10px] uppercase tracking-widest text-muted">Diagram</span>
+      {settled.trim() ? (
+        <Mermaid code={settled} invalid="note" />
+      ) : (
+        <p className="font-mono text-[11px] text-muted">Write the diagram above, e.g. graph TD; A --&gt; B</p>
+      )}
+    </div>
   );
 }
 

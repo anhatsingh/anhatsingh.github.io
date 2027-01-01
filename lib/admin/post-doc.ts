@@ -1,6 +1,6 @@
 import type { Block } from "@/lib/content/blocks";
 import { escapeInline, tokenizeInline } from "@/lib/content/inline";
-import { splitProse } from "@/lib/content/prose";
+import { splitProse, type ListChunk } from "@/lib/content/prose";
 
 /*
   BLOCKS <-> RICH TEXT
@@ -139,18 +139,33 @@ function plainText(nodes: DocNode[] = []): string {
     .trim();
 }
 
-/** A list item's own text, and then its nested items flattened after it. */
-function listItems(list: DocNode): string[] {
+/**
+ * A list → marker lines, nested levels indented under their item.
+ *
+ * Each level is indented to where its parent item's text starts ("- " is two
+ * wide, "1. " three), which is what CommonMark expects; splitProse only
+ * needs a deeper level to be further in. An item with no text of its own
+ * can't be written as a marker line, so its nested items move up to its level.
+ */
+function listLines(list: DocNode, indent = ""): string[] {
   const out: string[] = [];
+  const ordered = list.type === "orderedList";
+  let n = 0;
+
   for (const item of list.content ?? []) {
     const own = (item.content ?? [])
       .filter((c) => c.type === "paragraph")
       .map((p) => inlineToMarkdown(p.content).trim())
       .filter(Boolean)
       .join(" ");
-    if (own) out.push(own);
+    const marker = ordered ? `${++n}. ` : "- ";
+    if (own) out.push(`${indent}${marker}${own}`);
+    else if (ordered) n--;
+
     for (const nested of item.content ?? []) {
-      if (nested.type === "bulletList" || nested.type === "orderedList") out.push(...listItems(nested));
+      if (nested.type === "bulletList" || nested.type === "orderedList") {
+        out.push(...listLines(nested, own ? indent + " ".repeat(marker.length) : indent));
+      }
     }
   }
   return out;
@@ -174,12 +189,8 @@ export function docToBlocks(doc: DocNode): Block[] {
       }
       case "bulletList":
       case "orderedList": {
-        const items = listItems(node);
-        if (items.length) {
-          prose.push(
-            items.map((t, i) => (node.type === "orderedList" ? `${i + 1}. ${t}` : `- ${t}`)).join("\n"),
-          );
-        }
+        const lines = listLines(node);
+        if (lines.length) prose.push(lines.join("\n"));
         break;
       }
       case "blockquote": {
@@ -236,8 +247,20 @@ export function docToBlocks(doc: DocNode): Block[] {
  */
 export function atomToBlock(kind: AtomType, a: Record<string, unknown>): Block | null {
   switch (kind) {
-    case "image":
-      return str(a.url).trim() ? { type: "image", url: str(a.url).trim(), alt: str(a.alt), ...(opt(a.caption) ? { caption: str(a.caption) } : {}) } : null;
+    case "image": {
+      if (!str(a.url).trim()) return null;
+      // Defaults aren't written: no layout is full width, no size is medium.
+      const layout = a.layout === "center" || a.layout === "left" || a.layout === "right" ? a.layout : undefined;
+      const size = layout && (a.size === "small" || a.size === "large") ? a.size : undefined;
+      return {
+        type: "image",
+        url: str(a.url).trim(),
+        alt: str(a.alt),
+        ...(opt(a.caption) ? { caption: str(a.caption) } : {}),
+        ...(layout ? { layout } : {}),
+        ...(size ? { size } : {}),
+      };
+    }
     case "video":
       return str(a.url).trim() ? { type: "video", url: str(a.url).trim(), ...(opt(a.caption) ? { caption: str(a.caption) } : {}) } : null;
     case "github": {
@@ -291,6 +314,16 @@ const paragraph = (markdown: string): DocNode => {
   return content.length ? { type: "paragraph", content } : { type: "paragraph" };
 };
 
+function listNode(list: ListChunk): DocNode {
+  return {
+    type: list.ordered ? "orderedList" : "bulletList",
+    content: list.items.map((item) => ({
+      type: "listItem",
+      content: item.children ? [paragraph(item.text), listNode(item.children)] : [paragraph(item.text)],
+    })),
+  };
+}
+
 export function blocksToDoc(blocks: Block[]): DocNode {
   const content: DocNode[] = [];
 
@@ -303,10 +336,7 @@ export function blocksToDoc(blocks: Block[]): DocNode {
               content.push(paragraph(chunk.text));
               break;
             case "list":
-              content.push({
-                type: chunk.ordered ? "orderedList" : "bulletList",
-                content: chunk.items.map((item) => ({ type: "listItem", content: [paragraph(item)] })),
-              });
+              content.push(listNode(chunk));
               break;
             case "quote":
               content.push({ type: "blockquote", content: [paragraph(chunk.text)] });

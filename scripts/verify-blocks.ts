@@ -167,7 +167,7 @@ console.log("\n── prose inside a text block ──");
   const bullets = splitProse("Intro line.\n\n- first\n- second\n- third");
   check("a bulleted block becomes a list", bullets[1]?.kind === "list");
   check("with every item", bullets[1]?.kind === "list" && bullets[1].items.length === 3);
-  check("and the markers stripped", bullets[1]?.kind === "list" && bullets[1].items[0] === "first");
+  check("and the markers stripped", bullets[1]?.kind === "list" && bullets[1].items[0].text === "first");
   check("unordered stays unordered", bullets[1]?.kind === "list" && !bullets[1].ordered);
 
   const numbered = splitProse("1. one\n2. two");

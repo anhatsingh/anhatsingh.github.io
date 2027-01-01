@@ -47,7 +47,17 @@ const imageBlock = z.object({
   /* Required, not optional. An optional alt field is an empty alt field. */
   alt: z.string(),
   caption: z.string().optional(),
+  /* How the image sits against the text: across the column ("full", and what
+     an image without a layout does), centred in it, or floated to one side
+     with the text wrapping round it. A value this version doesn't know falls
+     back to full width instead of costing the image. */
+  layout: z.enum(["full", "center", "left", "right"]).optional().catch(undefined),
+  /* Width for every layout except full. Omitted means medium. */
+  size: z.enum(["small", "medium", "large"]).optional().catch(undefined),
 });
+
+export type ImageLayout = "full" | "center" | "left" | "right";
+export type ImageSize = "small" | "medium" | "large";
 
 const videoBlock = z.object({
   type: z.literal("video"),

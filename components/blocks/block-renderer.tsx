@@ -46,7 +46,7 @@ export function BlockRenderer({ blocks }: { blocks: Block[] }) {
   if (!blocks.length) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="@container flow-root space-y-6">
       {blocks.map((block, i) => (
         <BlockView key={i} block={block} github={(b) => <GitHubCard repo={b.repo} note={b.note} />} />
       ))}

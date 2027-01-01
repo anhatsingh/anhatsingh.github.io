@@ -185,7 +185,7 @@ export function PostPreview({ post: live, url }: { post: PreviewPost; url: strin
                   className="reading mt-10"
                   style={serif ? ({ "--reading-font": "var(--font-reading)" } as React.CSSProperties) : undefined}
                 >
-                  <div className="space-y-6">
+                  <div className="@container flow-root space-y-6">
                     {post.blocks.map((block, i) => (
                       <BlockBoundary key={i} resetKey={JSON.stringify(block)}>
                         <BlockView block={block} />

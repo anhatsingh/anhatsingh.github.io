@@ -4,8 +4,8 @@ import { InlineMarkdown } from "./inline-markdown";
 import { Mermaid } from "./mermaid";
 import { GitHubIcon } from "@/components/ui/icons";
 import { formatNumber } from "@/lib/format";
-import { normalizeVideoUrl, type Block } from "@/lib/content/blocks";
-import { splitProse } from "@/lib/content/prose";
+import { normalizeVideoUrl, type Block, type ImageLayout, type ImageSize } from "@/lib/content/blocks";
+import { splitProse, type ListChunk } from "@/lib/content/prose";
 
 export { splitProse };
 
@@ -110,6 +110,82 @@ const CALLOUT_STYLE = {
   success: { border: "border-success/40", bg: "bg-success/5", mark: "text-success", label: "Result" },
 } as const;
 
+/*
+  Nested lists. Each level is its own element, a flow root so its markers
+  stay clear of an image floated beside it (a plain list's box runs under
+  the float and the bullets land behind the picture). Deeper levels change
+  marker, as a reader expects: disc, circle, square; 1, a, i.
+*/
+const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
+const NUMBERS = ["list-decimal", "list-[lower-alpha]", "list-[lower-roman]"];
+
+function ListView({ list, depth = { ul: 0, ol: 0 } }: { list: ListChunk; depth?: { ul: number; ol: number } }) {
+  const Tag = list.ordered ? "ol" : "ul";
+  // Counted per kind, as the editor's CSS does (ol ol, ul ul): a numbered
+  // list inside two levels of bullets is still the first numbered level.
+  const marker = list.ordered ? NUMBERS[depth.ol % 3] : BULLETS[depth.ul % 3];
+  const next = list.ordered ? { ...depth, ol: depth.ol + 1 } : { ...depth, ul: depth.ul + 1 };
+  const nested = depth.ul + depth.ol > 0;
+  return (
+    <Tag className={`${PROSE} ${nested ? "mt-1.5" : "flow-root"} ml-5 space-y-1.5 ${marker} marker:text-accent`}>
+      {list.items.map((item, j) => (
+        <li key={j} className="pl-1">
+          <InlineMarkdown text={item.text} />
+          {item.children && <ListView list={item.children} depth={next} />}
+        </li>
+      ))}
+    </Tag>
+  );
+}
+
+/*
+  Where an image sits. Full width is what an image without a layout has
+  always done. Centred narrows it in the column; left and right float it,
+  and the paragraphs and lists after it wrap round. Everything else
+  (headings, code, embeds, another full-width image) clears the float and
+  starts below it, because a code sample squeezed beside a picture is
+  unreadable.
+
+  Floats only once the column is 32rem wide, a container query rather than
+  a screen one, so the preview's phone frame behaves like a phone. Below
+  that a third of the column is a thumbnail, so every image runs full
+  width. The body's wrapper is the @container (BlockRenderer, PostPreview).
+*/
+const FLOAT_WIDTH: Record<ImageSize, string> = {
+  small: "@lg:w-1/3",
+  medium: "@lg:w-[45%]",
+  large: "@lg:w-[58%]",
+};
+const CENTER_WIDTH: Record<ImageSize, string> = {
+  small: "@lg:w-2/5",
+  medium: "@lg:w-2/3",
+  large: "@lg:w-[85%]",
+};
+const FLOAT_SIZES: Record<ImageSize, string> = { small: "14rem", medium: "19rem", large: "25rem" };
+
+export function imageLayout(block: { layout?: ImageLayout; size?: ImageSize }) {
+  const size = block.size ?? "medium";
+  switch (block.layout) {
+    case "left":
+      return {
+        figure: `${FLOAT_WIDTH[size]} @lg:float-left @lg:mb-3 @lg:mr-6`,
+        sizes: `(max-width: 640px) 100vw, ${FLOAT_SIZES[size]}`,
+      };
+    case "right":
+      return {
+        figure: `${FLOAT_WIDTH[size]} @lg:float-right @lg:mb-3 @lg:ml-6`,
+        sizes: `(max-width: 640px) 100vw, ${FLOAT_SIZES[size]}`,
+      };
+    case "center":
+      return {
+        figure: `clear-both mx-auto ${CENTER_WIDTH[size]}`,
+        sizes: "(max-width: 768px) 100vw, 36rem",
+      };
+    default:
+      return { figure: "clear-both", sizes: "(max-width: 768px) 100vw, 42rem" };
+  }
+}
+
 export function BlockView({
   block,
   github,
@@ -126,7 +202,7 @@ export function BlockView({
           {chunks.map((chunk, i) => {
             if (chunk.kind === "sub") {
               return (
-                <h3 key={i} className="pt-2 font-display text-xl text-text">
+                <h3 key={i} className="clear-both pt-2 font-display text-xl text-text">
                   {chunk.text}
                 </h3>
               );
@@ -136,7 +212,7 @@ export function BlockView({
               return (
                 <blockquote
                   key={i}
-                  className="border-l-2 border-accent/40 pl-4 text-[1.0625rem] italic leading-relaxed text-muted"
+                  className="flow-root border-l-2 border-accent/40 pl-4 text-[1.0625rem] italic leading-relaxed text-muted"
                 >
                   <InlineMarkdown text={chunk.text} />
                 </blockquote>
@@ -144,14 +220,18 @@ export function BlockView({
             }
 
             if (chunk.kind === "mermaid") {
-              return <Mermaid key={i} code={chunk.code} />;
+              return (
+                <div key={i} className="clear-both">
+                  <Mermaid code={chunk.code} />
+                </div>
+              );
             }
 
             if (chunk.kind === "code") {
               return (
                 <figure
                   key={i}
-                  className="overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface"
+                  className="clear-both overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface"
                 >
                   <figcaption className="border-b border-hairline px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-muted">
                     {chunk.language}
@@ -164,21 +244,7 @@ export function BlockView({
             }
 
             if (chunk.kind === "list") {
-              const Tag = chunk.ordered ? "ol" : "ul";
-              return (
-                <Tag
-                  key={i}
-                  className={`${PROSE} ml-5 space-y-1.5 ${
-                    chunk.ordered ? "list-decimal" : "list-disc"
-                  } marker:text-accent`}
-                >
-                  {chunk.items.map((item, j) => (
-                    <li key={j} className="pl-1">
-                      <InlineMarkdown text={item} />
-                    </li>
-                  ))}
-                </Tag>
-              );
+              return <ListView key={i} list={chunk} />;
             }
 
             return (
@@ -201,14 +267,22 @@ export function BlockView({
       */
       // h2/h3 only — the page title owns h1, so heading order stays valid.
       return block.level === 2 ? (
-        <h2 className="pt-6 font-display text-2xl text-text md:text-3xl">{block.text}</h2>
+        <h2 className="clear-both pt-6 font-display text-2xl text-text md:text-3xl">{block.text}</h2>
       ) : (
-        <h3 className="pt-4 font-display text-xl text-text">{block.text}</h3>
+        <h3 className="clear-both pt-4 font-display text-xl text-text">{block.text}</h3>
       );
 
     case "code":
+      // A diagram stored as a code block (an AI draft, say) still draws.
+      if (block.language === "mermaid") {
+        return (
+          <div className="clear-both">
+            <Mermaid code={block.code} />
+          </div>
+        );
+      }
       return (
-        <figure className="overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface">
+        <figure className="clear-both overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface">
           <figcaption className="flex items-center justify-between border-b border-hairline px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-muted">
             <span>{block.filename ?? block.language}</span>
             {block.filename && <span>{block.language}</span>}
@@ -219,28 +293,38 @@ export function BlockView({
         </figure>
       );
 
-    case "image":
+    case "image": {
+      const layout = imageLayout(block);
       return (
-        <figure className="space-y-2">
+        <figure className={`space-y-2 ${layout.figure}`}>
           <div className="relative overflow-hidden rounded-[var(--radius)] border border-hairline bg-elevated">
             <Image
               src={block.url}
               alt={block.alt}
               width={1200}
               height={675}
-              sizes="(max-width: 768px) 100vw, 42rem"
+              sizes={layout.sizes}
               className="h-auto w-full object-contain"
             />
           </div>
           {block.caption && <figcaption className="text-sm text-muted">{block.caption}</figcaption>}
         </figure>
       );
+    }
 
     case "video":
-      return <VideoBlock url={block.url} caption={block.caption} />;
+      return (
+        <div className="clear-both">
+          <VideoBlock url={block.url} caption={block.caption} />
+        </div>
+      );
 
     case "github":
-      return github ? github(block) : <GitHubCardView repo={block.repo} note={block.note} />;
+      return (
+        <div className="clear-both">
+          {github ? github(block) : <GitHubCardView repo={block.repo} note={block.note} />}
+        </div>
+      );
 
     case "link":
       return (
@@ -248,7 +332,7 @@ export function BlockView({
           href={block.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="group block rounded-[var(--radius)] border border-hairline bg-surface p-4 transition-colors hover:border-accent"
+          className="group clear-both block rounded-[var(--radius)] border border-hairline bg-surface p-4 transition-colors hover:border-accent"
         >
           <span className="block text-text group-hover:text-accent">
             {block.title} <span aria-hidden="true">↗</span>
@@ -263,7 +347,7 @@ export function BlockView({
     case "callout": {
       const style = CALLOUT_STYLE[block.tone];
       return (
-        <aside className={`rounded-[var(--radius)] border ${style.border} ${style.bg} p-4`}>
+        <aside className={`clear-both rounded-[var(--radius)] border ${style.border} ${style.bg} p-4`}>
           <p className={`font-mono text-[11px] uppercase tracking-widest ${style.mark}`}>
             {style.label}
           </p>
@@ -276,7 +360,7 @@ export function BlockView({
 
     case "steps":
       return (
-        <ol className="space-y-4">
+        <ol className="clear-both space-y-4">
           {block.steps.map((step, i) => (
             <li key={i} className="flex gap-4">
               <span
@@ -298,7 +382,7 @@ export function BlockView({
 
     case "embed":
       return (
-        <div className="overflow-hidden rounded-[var(--radius)] border border-hairline bg-elevated">
+        <div className="clear-both overflow-hidden rounded-[var(--radius)] border border-hairline bg-elevated">
           <iframe
             src={block.url}
             title={block.title}

@@ -12,11 +12,25 @@
 */
 export type Chunk =
   | { kind: "p"; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] }
+  | ({ kind: "list" } & ListChunk)
   | { kind: "quote"; text: string }
   | { kind: "sub"; text: string }
   | { kind: "code"; language: string; code: string }
   | { kind: "mermaid"; code: string };
+
+/*
+  A list, possibly nested. Written as markdown, a deeper level is simply a
+  more indented marker line ("- a" then "  - b"); each level keeps its own
+  kind, so a bulleted list can hold a numbered one.
+*/
+export interface ListChunk {
+  ordered: boolean;
+  items: ListItem[];
+}
+export interface ListItem {
+  text: string;
+  children?: ListChunk;
+}
 
 export function splitProse(markdown: string): Chunk[] {
   const chunks: Chunk[] = [];
@@ -61,18 +75,14 @@ function splitPlain(markdown: string): Chunk[] {
   const chunks: Chunk[] = [];
 
   for (const paragraph of markdown.split(/\n\s*\n/)) {
-    const lines = paragraph.split("\n").map((l) => l.trim()).filter(Boolean);
+    const raw = paragraph.split("\n").filter((l) => l.trim());
+    const lines = raw.map((l) => l.trim());
     if (!lines.length) continue;
 
-    const bulleted = lines.every((l) => /^[-*•]\s+/.test(l));
-    const numbered = lines.every((l) => /^\d+[.)]\s+/.test(l));
-
-    if (bulleted || numbered) {
-      chunks.push({
-        kind: "list",
-        ordered: numbered,
-        items: lines.map((l) => l.replace(/^([-*•]|\d+[.)])\s+/, "")),
-      });
+    // Every line a marker line, at whatever depth: that's a list. Indentation
+    // is read rather than trimmed away, because it's what nests the items.
+    if (lines.every((l) => LIST_MARKER.test(l))) {
+      chunks.push({ kind: "list", ...parseList(raw) });
       continue;
     }
 
@@ -96,4 +106,46 @@ function splitPlain(markdown: string): Chunk[] {
   }
 
   return chunks;
+}
+
+const LIST_MARKER = /^([-*•]|\d+[.)])\s+/;
+
+/** Leading whitespace as a width, a tab counting as four spaces. */
+function indentOf(line: string): number {
+  const lead = /^[ \t]*/.exec(line)?.[0] ?? "";
+  return lead.replace(/\t/g, "    ").length;
+}
+
+/**
+ * Marker lines → a list tree. A line indented further than the one before
+ * it opens a list inside that item; a line indented less closes levels until
+ * one is at or below its own indent. How far a level is indented doesn't
+ * matter, only that it's further than its parent's.
+ */
+export function parseList(lines: string[]): ListChunk {
+  const entries = lines.map((line) => {
+    const text = line.trim();
+    return {
+      indent: indentOf(line),
+      ordered: /^\d/.test(text),
+      text: text.replace(LIST_MARKER, ""),
+    };
+  });
+
+  const root: ListChunk = { ordered: entries[0].ordered, items: [] };
+  const stack: Array<{ indent: number; list: ListChunk }> = [{ indent: entries[0].indent, list: root }];
+
+  for (const entry of entries) {
+    while (stack.length > 1 && entry.indent < stack[stack.length - 1].indent) stack.pop();
+    const top = stack[stack.length - 1];
+    const parent = top.list.items[top.list.items.length - 1];
+
+    if (entry.indent > top.indent && parent) {
+      parent.children ??= { ordered: entry.ordered, items: [] };
+      stack.push({ indent: entry.indent, list: parent.children });
+    }
+    stack[stack.length - 1].list.items.push({ text: entry.text });
+  }
+
+  return root;
 }

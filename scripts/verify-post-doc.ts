@@ -11,7 +11,8 @@
 */
 
 import { blocksToDoc, docToBlocks, inlineToMarkdown, type DocNode } from "../lib/admin/post-doc";
-import { blocksToPlainText, type Block } from "../lib/content/blocks";
+import { blocksToPlainText, parseBlocks, type Block } from "../lib/content/blocks";
+import { splitProse } from "../lib/content/prose";
 import { tokenizeInline } from "../lib/content/inline";
 
 let failures = 0;
@@ -50,8 +51,8 @@ const prose: Block = {
 };
 check("paragraphs, lists and quotes stay one text block", same(roundTrip([prose]), [prose]), JSON.stringify(roundTrip([prose])));
 
-const diagram: Block = { type: "text", markdown: "Before.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter." };
-check("a mermaid fence stays a fence in its text block", same(roundTrip([diagram]), [diagram]), JSON.stringify(roundTrip([diagram])));
+const between: Block = { type: "text", markdown: "Before.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter." };
+check("a mermaid fence stays a fence in its text block", same(roundTrip([between]), [between]), JSON.stringify(roundTrip([between])));
 
 console.log("\ninline markup the editor writes");
 const t = (text: string, marks: string[] = []): DocNode => ({
@@ -82,7 +83,7 @@ check(
   docToBlocks({ type: "doc", content: [{ type: "imageBlock", attrs: { url: "", alt: "" } }] }).length === 0,
 );
 check(
-  "a nested list is flattened rather than lost",
+  "a nested list keeps its nesting",
   same(
     docToBlocks({
       type: "doc",
@@ -101,9 +102,69 @@ check(
         },
       ],
     }),
-    [{ type: "text", markdown: "- outer\n- inner" }],
+    [{ type: "text", markdown: "- outer\n  - inner" }],
   ),
 );
+
+console.log("\nnested lists");
+const nested: Block = {
+  type: "text",
+  markdown: [
+    "- For each store:",
+    "  - Start a worker",
+    "  - Store the request ids",
+    "    1. first detail",
+    "    2. second detail",
+    "- Every 5 minutes:",
+    "  - Check the table",
+    "- Plain again",
+  ].join("\n"),
+};
+check("three levels, mixed kinds, round-trip unchanged", same(roundTrip([nested]), [nested]), JSON.stringify(roundTrip([nested])));
+const numberedOuter: Block = { type: "text", markdown: "1. One\n   - sub a\n   - sub b\n2. Two" };
+check("bullets inside a numbered list", same(roundTrip([numberedOuter]), [numberedOuter]), JSON.stringify(roundTrip([numberedOuter])));
+const list = splitProse("- a\n    - b\n  - c\n- d")[0];
+check(
+  "any deeper indent nests, and a shallower one steps back",
+  list.kind === "list" &&
+    list.items.length === 2 &&
+    list.items[0].children?.items.map((i) => i.text).join() === "b,c" &&
+    list.items[1].text === "d",
+  JSON.stringify(list),
+);
+const tabbed = splitProse("- a\n\t- b")[0];
+check("a tab indents", tabbed.kind === "list" && tabbed.items[0].children?.items[0].text === "b");
+check("a flat list stays flat", same(roundTrip([{ type: "text", markdown: "- a\n- b" }]), [{ type: "text", markdown: "- a\n- b" }]));
+check(
+  "nested items survive into plain text for search",
+  blocksToPlainText([nested]).includes("Store the request ids") && blocksToPlainText([nested]).includes("second detail"),
+);
+
+console.log("\nimage layout");
+for (const img of [
+  { type: "image", url: "https://e.com/a.png", alt: "A", layout: "left", size: "small" },
+  { type: "image", url: "https://e.com/a.png", alt: "A", layout: "right" },
+  { type: "image", url: "https://e.com/a.png", alt: "A", caption: "c", layout: "center", size: "large" },
+] as Block[]) {
+  check(`${(img as { layout: string }).layout} round-trips`, same(roundTrip([img]), [img]), JSON.stringify(roundTrip([img])));
+}
+check(
+  "defaults aren't written: full width drops its size, medium is implied",
+  same(
+    docToBlocks({ type: "doc", content: [{ type: "imageBlock", attrs: { url: "https://e.com/a.png", alt: "A", layout: "full", size: "large" } }] }),
+    [{ type: "image", url: "https://e.com/a.png", alt: "A" }],
+  ) &&
+    same(
+      docToBlocks({ type: "doc", content: [{ type: "imageBlock", attrs: { url: "https://e.com/a.png", alt: "A", layout: "left", size: "medium" } }] }),
+      [{ type: "image", url: "https://e.com/a.png", alt: "A", layout: "left" }],
+    ),
+);
+const unknown = parseBlocks([{ type: "image", url: "https://e.com/a.png", alt: "A", layout: "diagonal", size: "huge" }]);
+check("an unknown layout keeps the image, full width", unknown.length === 1 && unknown[0].type === "image" && !unknown[0].layout && !unknown[0].size, JSON.stringify(unknown));
+
+console.log("\nmermaid");
+const diagram: Block = { type: "text", markdown: "Before.\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nAfter." };
+check("a diagram between paragraphs round-trips", same(roundTrip([diagram]), [diagram]), JSON.stringify(roundTrip([diagram])));
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll post-doc checks passed.");
 process.exit(failures ? 1 : 0);

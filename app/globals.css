@@ -783,3 +783,70 @@ details[open] > summary [data-caret] {
 .post-editor-doc:focus-visible {
   outline: none;
 }
+
+/*
+  Nested lists, and images that sit beside the text, as the live page draws
+  them (components/blocks/block-views.tsx: ListView and imageLayout).
+
+  A floated image is the node view's outer element, data-layout on it. The
+  paragraphs after it wrap round it; headings, code and the other blocks
+  clear it and start below, and lists and quotes become flow roots so their
+  markers and rule sit beside the image instead of behind it. Widths run a
+  little wider than the page's, because the editor's block carries its
+  fields as well as the picture.
+*/
+.post-editor-doc {
+  display: flow-root;
+}
+.post-editor-doc ul ul {
+  list-style: circle;
+}
+.post-editor-doc ul ul ul {
+  list-style: square;
+}
+.post-editor-doc ol ol {
+  list-style: lower-alpha;
+}
+.post-editor-doc ol ol ol {
+  list-style: lower-roman;
+}
+.post-editor-doc li > ul,
+.post-editor-doc li > ol {
+  margin-top: 0.375rem;
+}
+.post-editor-doc > :is(ul, ol, blockquote) {
+  display: flow-root;
+}
+.post-editor-doc > :is(h2, h3, .react-renderer:not([data-layout="left"], [data-layout="right"])) {
+  clear: both;
+}
+.post-editor-doc > [data-layout="center"] {
+  margin-inline: auto;
+  width: 66%;
+}
+.post-editor-doc > [data-layout="center"][data-size="small"] {
+  width: 45%;
+}
+.post-editor-doc > [data-layout="center"][data-size="large"] {
+  width: 85%;
+}
+@media (min-width: 640px) {
+  .post-editor-doc > :is([data-layout="left"], [data-layout="right"]) {
+    width: 50%;
+    margin-bottom: 0.75rem;
+  }
+  .post-editor-doc > [data-layout="left"] {
+    float: left;
+    margin-right: 1.5rem;
+  }
+  .post-editor-doc > [data-layout="right"] {
+    float: right;
+    margin-left: 1.5rem;
+  }
+  .post-editor-doc > :is([data-layout="left"], [data-layout="right"])[data-size="small"] {
+    width: 40%;
+  }
+  .post-editor-doc > :is([data-layout="left"], [data-layout="right"])[data-size="large"] {
+    width: 60%;
+  }
+}
