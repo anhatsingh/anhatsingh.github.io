@@ -154,6 +154,30 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
   // wholesale rather than rendering a half-empty page.
   if (profile.error || !profile.data) return null;
 
+  /*
+    Any other table failing is a failed read, not an empty table.
+
+    Each query's error used to become `data ?? []`, so a statement timeout on
+    one table (seen during a build, when the posts query runs long) rendered
+    the homepage with no experience or posts at all, and the cache below kept
+    that for ten minutes. Throwing instead means the blip is never cached:
+    this render falls back to seed content and the next one tries again.
+  */
+  const failed = (
+    [
+      ["experience", experience],
+      ["projects", projects],
+      ["skills", skills],
+      ["education", education],
+      ["certifications", certifications],
+      ["testimonials", testimonials],
+      ["writing", writing],
+    ] as const
+  ).filter(([, r]) => r.error);
+  if (failed.length) {
+    throw new Error(`Supabase read failed for ${failed.map(([n, r]) => `${n} (${r.error!.message})`).join(", ")}`);
+  }
+
   return {
     profile: mapProfile(profile.data),
     experience: (experience.data ?? []).map(mapExperience),
