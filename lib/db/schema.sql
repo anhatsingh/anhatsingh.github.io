@@ -563,11 +563,14 @@ alter table content_chunks enable row level security;
 create index if not exists content_chunks_source_idx
   on content_chunks (source_type, source_slug);
 
--- ivfflat needs rows before it can build meaningful lists, so this is created
--- but will simply be unused until the table fills. Re-run ANALYZE after a bulk
--- reindex if queries stay slow.
-create index if not exists content_chunks_embedding_idx
-  on content_chunks using ivfflat (embedding vector_cosine_ops) with (lists = 100);
+-- HNSW, not ivfflat. ivfflat learns its lists from the rows present when the
+-- index is built; this one was built on an empty table, and with the default
+-- of probing 1 list in 100 a query saw about 1% of the chunks, so most
+-- searches missed the passage they were asking about. HNSW needs no training
+-- and keeps its recall as rows are added.
+drop index if exists content_chunks_embedding_idx;
+create index content_chunks_embedding_idx
+  on content_chunks using hnsw (embedding vector_cosine_ops);
 
 /*
   Checks a presented MCP token.
@@ -644,6 +647,8 @@ returns table (
   similarity float
 )
 language sql stable
+-- Search wider than HNSW's default of 40 candidates: near-exact at this size.
+set hnsw.ef_search = 200
 as $$
   select
     c.source_type,
