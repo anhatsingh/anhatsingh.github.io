@@ -129,7 +129,12 @@ async function fetchFromSupabase(): Promise<Portfolio | null> {
       db.from("education").select("*").order("sort_order", { ascending: true }),
       db.from("certifications").select("*").order("sort_order", { ascending: true }),
       db.from("testimonials").select("*").order("sort_order", { ascending: true }),
-      db.from("writing").select("*").order("sort_order", { ascending: true }),
+      // Newest first everywhere a list of posts appears; sort_order only breaks ties.
+      db
+        .from("writing")
+        .select("*")
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .order("sort_order", { ascending: true }),
     ]);
 
   // If the profile singleton is missing the project isn't seeded yet — fall back

@@ -13,9 +13,16 @@ import { formatPostDate } from "@/lib/format";
   isn't shown, and neither is a hosted post with no body yet, which would be
   a card that opens onto nothing.
 */
+/** How many posts the homepage shows; the rest are one click away on /blog. */
+const HOME_POSTS = 6;
+
 export function Writing({ writing: all }: { writing: WritingItem[] }) {
-  const writing = all.filter((w) => w.showInBlogList && (w.externalUrl || w.body.length > 0));
-  if (!writing.length) return null;
+  const listed = all
+    .filter((w) => w.showInBlogList && (w.externalUrl || w.body.length > 0))
+    // Newest first. Undated posts go last rather than first.
+    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+  if (!listed.length) return null;
+  const writing = listed.slice(0, HOME_POSTS);
 
   return (
     <Section id="writing" eyebrow="08 — Writing" title="Things I've written">
@@ -53,6 +60,14 @@ export function Writing({ writing: all }: { writing: WritingItem[] }) {
           </Highlightable>
         ))}
       </div>
+      {listed.length > writing.length && (
+        <a
+          href="/blog"
+          className="mt-8 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-accent hover:underline"
+        >
+          All {listed.length} posts →
+        </a>
+      )}
     </Section>
   );
 }

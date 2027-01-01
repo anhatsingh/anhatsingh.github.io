@@ -524,6 +524,11 @@ body {
   the whole point, since the names run from one character to thirty-three and
   boxing them was what made every wrapped row ragged.
 */
+.skill-line {
+  /* Last resort for one name longer than the column; spaces do the real work. */
+  overflow-wrap: anywhere;
+}
+
 .skill-line li {
   display: inline;
 }
@@ -534,14 +539,19 @@ body {
     skill it follows. Without it a wrapped line can open with a stray "·
     PyTorch", which reads as though something went missing above.
   */
-  content: "\00a0·";
+  /*
+    The trailing ordinary space is the line-break opportunity between two
+    skills. Without it "PgBouncer ·" and "Server-Sent Events" had nothing to
+    break on between them and ran into the next column as one long word.
+  */
+  content: "\00a0· ";
   /*
     Derived from --muted rather than given a colour of its own: a separator is
     rhythm, not information, and it must not compete with the skills either
     side. --hairline was the first choice and is nearly invisible on black.
   */
   color: color-mix(in srgb, var(--muted) 50%, transparent);
-  padding-right: 0.45em;
+  padding-right: 0.2em;
 }
 
 /*
@@ -849,4 +859,25 @@ details[open] > summary [data-caret] {
   .post-editor-doc > :is([data-layout="left"], [data-layout="right"])[data-size="large"] {
     width: 60%;
   }
+}
+
+/*
+  A diagram as a card thumbnail: the whole drawing scaled into the box, no
+  frame of its own (the card is the frame) and no scrolling.
+*/
+.diagram-thumb > div {
+  height: 100%;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem !important;
+}
+.diagram-thumb svg {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: auto !important;
+  height: auto !important;
 }

@@ -88,19 +88,21 @@ export function Skills({
 }) {
   if (!skills.length) return null;
 
-  // Preserve admin sort order within each category rather than sorting again.
+  // Within a category, the skills with the most proof first: jobs, projects
+  // and posts that name them. Ties keep the admin's sort order (sort is stable).
   const grouped = new Map<string, Skill[]>();
   for (const s of skills) {
     const list = grouped.get(s.category) ?? [];
     list.push(s);
     grouped.set(s.category, list);
   }
+  for (const list of grouped.values()) list.sort((a, b) => (evidence[b.slug] ?? 0) - (evidence[a.slug] ?? 0));
 
   return (
     <Section id="skills" eyebrow="05 — Skills" title="What I work with">
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {[...grouped.entries()].map(([category, items]) => (
-          <div key={category}>
+          <div key={category} className="min-w-0">
             <h3 className="font-mono text-xs uppercase tracking-[0.2em] text-muted">{category}</h3>
 
             {/*

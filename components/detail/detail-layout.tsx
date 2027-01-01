@@ -123,6 +123,12 @@ export function DetailLayout({
             >
               home
             </Link>
+            <Link
+              href="/blog"
+              className="font-mono text-xs uppercase tracking-widest text-muted hover:text-accent"
+            >
+              blog
+            </Link>
             {/* Works from here too: the first stop scrolls to a homepage
                 section, and focusSection navigates when the section isn't on
                 this page. */}

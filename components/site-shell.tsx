@@ -78,6 +78,13 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
               {link.label}
             </a>
           ))}
+          {/* A page, not a section, so a plain link and no smooth scroll. */}
+          <a
+            href="/blog"
+            className="font-mono text-xs uppercase tracking-widest text-muted transition-colors hover:text-accent"
+          >
+            Blog
+          </a>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -89,6 +96,13 @@ function Header({ name, resumeUrl }: { name: string; resumeUrl?: string }) {
             control. Leading the group puts the utility at the quiet end and
             leaves the actions contiguous at the other.
           */}
+          {/* The section links are desktop-only; the blog is worth a link on a phone too. */}
+          <a
+            href="/blog"
+            className="font-mono text-[11px] uppercase tracking-widest text-muted hover:text-accent md:hidden"
+          >
+            Blog
+          </a>
           <ThemeToggle />
 
           {focusedSection && (

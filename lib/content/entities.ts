@@ -2,6 +2,7 @@ import { cache } from "react";
 import { formatPostDate } from "@/lib/format";
 import { getPortfolio } from "./index";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
+import { splitProse } from "./prose";
 import { getPublicClient } from "@/lib/supabase/server";
 import { formatMonth } from "./timeline";
 import {
@@ -434,6 +435,112 @@ export async function getBlogEntries(): Promise<BlogEntry[]> {
     if (a.publishedAt) return -1;
     if (b.publishedAt) return 1;
     return a.title.localeCompare(b.title);
+  });
+}
+
+/*
+  A /blog card: everything the grid shows and every facet it filters on,
+  computed on the server so the browser gets a small list rather than 80
+  post bodies.
+
+  The thumbnail is the post's cover if it has one, else its first picture,
+  else its first diagram (drawn in the browser when the card scrolls into
+  view), else nothing and the card draws a typographic cover.
+*/
+export type BlogThumb = { kind: "image"; url: string; alt: string } | { kind: "diagram"; code: string };
+
+export interface BlogFacet {
+  slug: string;
+  label: string;
+}
+
+export interface BlogCard extends BlogEntry {
+  thumb?: BlogThumb;
+  images: number;
+  diagrams: number;
+  experience: BlogFacet[];
+  projects: BlogFacet[];
+  skills: BlogFacet[];
+  /** Title, summary, headings and linked names, lower-cased, for the keyword box. */
+  haystack: string;
+}
+
+function bodyMedia(body: Block[]) {
+  let firstImage: { url: string; alt: string } | undefined;
+  let firstDiagram: string | undefined;
+  let images = 0;
+  let diagrams = 0;
+  for (const b of body) {
+    if (b.type === "image") {
+      images++;
+      firstImage ??= { url: b.url, alt: b.alt };
+    } else if (b.type === "code" && b.language === "mermaid") {
+      diagrams++;
+      firstDiagram ??= b.code;
+    } else if (b.type === "text" && b.markdown.includes("```mermaid")) {
+      for (const c of splitProse(b.markdown)) {
+        if (c.kind !== "mermaid") continue;
+        diagrams++;
+        firstDiagram ??= c.code;
+      }
+    }
+  }
+  return { firstImage, firstDiagram, images, diagrams };
+}
+
+export async function getBlogCards(): Promise<BlogCard[]> {
+  const [p, entries, links] = await Promise.all([getPortfolio(), getBlogEntries(), getContentLinks()]);
+
+  const label = {
+    experience: new Map(p.experience.map((e) => [e.slug, `${e.role} · ${e.company}`])),
+    projects: new Map(p.projects.map((x) => [x.slug, x.name])),
+    skills: new Map(p.skills.map((x) => [x.slug, x.name])),
+  };
+  const bodies = new Map<string, { body: Block[]; hero?: string }>();
+  for (const w of p.writing) bodies.set(`posts:${w.slug}`, { body: w.body, hero: w.heroImageUrl ?? w.imageUrl });
+  for (const e of p.experience) bodies.set(`experience:${e.slug}`, { body: e.body, hero: e.heroImageUrl });
+  for (const x of p.projects) bodies.set(`projects:${x.slug}`, { body: x.body, hero: x.heroImageUrl });
+  for (const x of p.skills) bodies.set(`skills:${x.slug}`, { body: x.body, hero: x.heroImageUrl });
+
+  return entries.map((entry) => {
+    const { body = [], hero } = bodies.get(`${entry.type}:${entry.slug}`) ?? {};
+    const media = bodyMedia(body);
+    const facets = (type: "experience" | "projects" | "skills"): BlogFacet[] => {
+      const slugs = new Set(
+        links.filter((l) => l.postSlug === entry.slug && l.targetType === type).map((l) => l.targetSlug),
+      );
+      // A write-up that IS an experience or project entry counts as about itself.
+      if (entry.type === type) slugs.add(entry.slug);
+      return [...slugs]
+        .filter((s) => label[type].has(s))
+        .map((s) => ({ slug: s, label: label[type].get(s)! }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    };
+    const experience = facets("experience");
+    const projects = facets("projects");
+    const skills = facets("skills");
+    const headings = body.flatMap((b) => (b.type === "heading" ? [b.text] : []));
+    const cover = entry.imageUrl ?? hero;
+
+    return {
+      ...entry,
+      thumb: cover
+        ? { kind: "image", url: cover, alt: "" }
+        : media.firstImage
+          ? { kind: "image", ...media.firstImage }
+          : media.firstDiagram
+            ? { kind: "diagram", code: media.firstDiagram }
+            : undefined,
+      images: media.images,
+      diagrams: media.diagrams,
+      experience,
+      projects,
+      skills,
+      haystack: [entry.title, entry.summary, ...headings, ...experience, ...projects, ...skills]
+        .map((x) => (typeof x === "string" ? x : x.label))
+        .join(" \n ")
+        .toLowerCase(),
+    } satisfies BlogCard;
   });
 }
 

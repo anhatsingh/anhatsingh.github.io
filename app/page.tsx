@@ -17,6 +17,7 @@ import { getPortfolio } from "@/lib/content";
 import { getGitHubStats } from "@/lib/github/service";
 import { getLeetCodeStats } from "@/lib/leetcode/service";
 import { collectVocabulary } from "@/lib/content/vocabulary";
+import { getContentLinks } from "@/lib/content/entities";
 import {
   SITE_URL,
   absoluteUrl,
@@ -128,6 +129,12 @@ export default async function HomePage() {
   const skillEvidence: Record<string, number> = {};
   for (const term of collectVocabulary(portfolio)) {
     if (term.slug) skillEvidence[term.slug] = term.usedIn.length;
+  }
+  // Posts linked to a skill are proof of it too, and the ordering within each
+  // category goes by the total.
+  for (const link of await getContentLinks()) {
+    if (link.targetType !== "skills") continue;
+    skillEvidence[link.targetSlug] = (skillEvidence[link.targetSlug] ?? 0) + 1;
   }
 
   // Neither third party can take the page down with it — both resolve to null
