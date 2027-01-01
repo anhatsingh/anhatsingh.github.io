@@ -16,7 +16,21 @@ export type Chunk =
   | { kind: "quote"; text: string }
   | { kind: "sub"; text: string }
   | { kind: "code"; language: string; code: string }
-  | { kind: "mermaid"; code: string };
+  | { kind: "mermaid"; code: string }
+  | ({ kind: "table" } & TableChunk);
+
+/*
+  A GitHub-style table: a header row, a separator row of dashes (colons set
+  the alignment), then the body. `source` keeps the markdown as written, so
+  the editor can hand it back unchanged.
+*/
+export type TableAlign = "left" | "center" | "right" | null;
+export interface TableChunk {
+  header: string[];
+  align: TableAlign[];
+  rows: string[][];
+  source: string;
+}
 
 /*
   A list, possibly nested. Written as markdown, a deeper level is simply a
@@ -86,6 +100,12 @@ function splitPlain(markdown: string): Chunk[] {
       continue;
     }
 
+    const table = parseTable(lines);
+    if (table) {
+      chunks.push({ kind: "table", ...table });
+      continue;
+    }
+
     if (lines.every((l) => l.startsWith(">"))) {
       chunks.push({ kind: "quote", text: lines.map((l) => l.replace(/^>\s?/, "")).join(" ") });
       continue;
@@ -148,4 +168,32 @@ export function parseList(lines: string[]): ListChunk {
   }
 
   return root;
+}
+
+const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+
+/** Cells of one table row. A pipe escaped as \| stays in the cell. */
+function tableCells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+/**
+ * Lines → a table, or null if they aren't one. Needs a header that starts
+ * with a pipe and a separator row under it; body rows are padded or cut to
+ * the header's width, as GitHub renders them.
+ */
+export function parseTable(lines: string[]): TableChunk | null {
+  if (lines.length < 2 || !lines.every((l) => l.startsWith("|")) || !TABLE_SEPARATOR.test(lines[1])) return null;
+  const header = tableCells(lines[0]);
+  const align = tableCells(lines[1]).map((c): TableAlign =>
+    c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : null,
+  );
+  if (align.length !== header.length) return null;
+  const rows = lines.slice(2).map((l) => {
+    const cells = tableCells(l).slice(0, header.length);
+    while (cells.length < header.length) cells.push("");
+    return cells;
+  });
+  return { header, align, rows, source: lines.join("\n") };
 }

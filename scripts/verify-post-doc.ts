@@ -166,5 +166,18 @@ console.log("\nmermaid");
 const diagram: Block = { type: "text", markdown: "Before.\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nAfter." };
 check("a diagram between paragraphs round-trips", same(roundTrip([diagram]), [diagram]), JSON.stringify(roundTrip([diagram])));
 
+console.log("\ntables");
+const tableMd = "| Zitadel owns | DV-Auth owns |\n|---|:---:|\n| passwords | `grants` |\n| a \\| b | c |";
+const tableBlock: Block = { type: "text", markdown: `Who owns what:\n\n${tableMd}\n\nAfter.` };
+const tchunks = splitProse(tableMd);
+check(
+  "a markdown table parses with header, alignment and escaped pipes",
+  tchunks.length === 1 && tchunks[0].kind === "table" && tchunks[0].header[1] === "DV-Auth owns" &&
+    tchunks[0].align[1] === "center" && tchunks[0].rows[1][0] === "a | b",
+  JSON.stringify(tchunks),
+);
+check("a table between paragraphs round-trips through the editor", same(roundTrip([tableBlock]), [tableBlock]), JSON.stringify(roundTrip([tableBlock])));
+check("pipes without a separator row stay a paragraph", splitProse("| a |\n| b |")[0].kind === "p");
+
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll post-doc checks passed.");
 process.exit(failures ? 1 : 0);

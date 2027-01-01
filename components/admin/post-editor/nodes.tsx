@@ -12,6 +12,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ImageField } from "../image-field";
 import { ATOM_NODES, EMPTY_ATOMS, atomToBlock } from "@/lib/admin/post-doc";
 import { Mermaid } from "@/components/blocks/mermaid";
+import { TableView } from "@/components/blocks/block-views";
+import { parseTable } from "@/lib/content/prose";
 import { normalizeVideoUrl, type ImageLayout, type ImageSize } from "@/lib/content/blocks";
 
 /*
@@ -401,7 +403,7 @@ function atomNode(kind: Kind) {
 
 export const ATOM_EXTENSIONS = (Object.keys(ATOM_NODES) as Kind[]).map(atomNode);
 
-const LANGUAGES = ["text", "python", "typescript", "javascript", "tsx", "bash", "sql", "json", "yaml", "go", "rust", "java", "c", "cpp", "html", "css", "mermaid"];
+const LANGUAGES = ["text", "python", "typescript", "javascript", "tsx", "bash", "sql", "json", "yaml", "go", "rust", "java", "c", "cpp", "html", "css", "mermaid", "table"];
 
 function CodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
   const language = String(node.attrs.language ?? "");
@@ -423,8 +425,10 @@ function CodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProp
           aria-label="Code language"
           className="w-28 rounded-[var(--radius)] border border-hairline bg-bg px-2 py-0.5 font-mono text-[11px] outline-none focus:border-accent"
         />
-        {language === "mermaid" ? (
-          <span className="font-mono text-[10px] uppercase tracking-widest text-accent">diagram · drawn below</span>
+        {language === "mermaid" || language === "table" ? (
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent">
+            {language === "mermaid" ? "diagram" : "table"} · drawn below
+          </span>
         ) : (
           <input
             value={String(node.attrs.filename ?? "")}
@@ -451,7 +455,25 @@ function CodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProp
         <NodeViewContent<"code"> as="code" />
       </pre>
       {language === "mermaid" && <DiagramPreview code={node.textContent} />}
+      {language === "table" && <TablePreview code={node.textContent} />}
     </NodeViewWrapper>
+  );
+}
+
+/** The table rendered under its markdown, as the page will show it. */
+function TablePreview({ code }: { code: string }) {
+  const table = parseTable(code.split("\n").map((l) => l.trim()).filter(Boolean));
+  return (
+    <div contentEditable={false} className="border-t border-hairline bg-bg p-3">
+      <span className="mb-2 block font-mono text-[10px] uppercase tracking-widest text-muted">Table</span>
+      {table ? (
+        <TableView table={table} />
+      ) : (
+        <p className="font-mono text-[11px] text-muted">
+          Can&apos;t draw this yet: a table needs a header row, then a row like |---|---|
+        </p>
+      )}
+    </div>
   );
 }
 

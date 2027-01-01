@@ -200,7 +200,7 @@ export function RichEditor({
         const data = event.clipboardData;
         if (!data || data.getData("text/html")) return false;
         const text = data.getData("text/plain");
-        if (!/^```/m.test(text) && !/^[ \t]+([-*•]|\d+[.)])\s/m.test(text)) return false;
+        if (!/^```/m.test(text) && !/^[ \t]+([-*•]|\d+[.)])\s/m.test(text) && !/^\|.*\n\|?\s*:?-{3,}/m.test(text)) return false;
         const doc = blocksToDoc([{ type: "text", markdown: text.replace(/\r\n?/g, "\n") }]);
         if (!doc.content?.length) return false;
         editorRef.current?.chain().focus().insertContent(doc.content).run();

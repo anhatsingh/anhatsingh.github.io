@@ -218,6 +218,12 @@ export function docToBlocks(doc: DocNode): Block[] {
           prose.push("```mermaid\n" + code.replace(/\n$/, "") + "\n```");
           break;
         }
+        // A table is edited as its markdown (with a rendered preview) and
+        // written back into the prose as exactly that.
+        if (language === "table") {
+          prose.push(code.replace(/\n$/, ""));
+          break;
+        }
         flush();
         blocks.push({ type: "code", language, code, ...(opt(node.attrs?.filename) ? { filename: str(node.attrs?.filename) } : {}) });
         break;
@@ -350,6 +356,13 @@ export function blocksToDoc(blocks: Block[]): DocNode {
                 type: "codeBlock",
                 attrs: { language: chunk.kind === "mermaid" ? "mermaid" : chunk.language, filename: null },
                 content: chunk.code ? [{ type: "text", text: chunk.code }] : undefined,
+              });
+              break;
+            case "table":
+              content.push({
+                type: "codeBlock",
+                attrs: { language: "table", filename: null },
+                content: [{ type: "text", text: chunk.source }],
               });
               break;
           }

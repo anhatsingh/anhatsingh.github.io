@@ -5,7 +5,7 @@ import { Mermaid } from "./mermaid";
 import { GitHubIcon } from "@/components/ui/icons";
 import { formatNumber } from "@/lib/format";
 import { normalizeVideoUrl, type Block, type ImageLayout, type ImageSize } from "@/lib/content/blocks";
-import { splitProse, type ListChunk } from "@/lib/content/prose";
+import { splitProse, type ListChunk, type TableChunk } from "@/lib/content/prose";
 
 export { splitProse };
 
@@ -118,6 +118,39 @@ const CALLOUT_STYLE = {
 */
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
 const NUMBERS = ["list-decimal", "list-[lower-alpha]", "list-[lower-roman]"];
+
+const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
+
+/** A markdown table. Scrolls sideways inside its own box rather than pushing the page wider. */
+export function TableView({ table }: { table: TableChunk }) {
+  const cls = (i: number) => (table.align[i] ? ALIGN[table.align[i]!] : "text-left");
+  return (
+    <div className="clear-both overflow-x-auto rounded-[var(--radius)] border border-hairline">
+      <table className="w-full border-collapse text-[0.9375rem] leading-snug">
+        <thead className="bg-surface">
+          <tr>
+            {table.header.map((h, i) => (
+              <th key={i} scope="col" className={`border-b border-hairline px-3 py-2 font-medium text-text ${cls(i)}`}>
+                <InlineMarkdown text={h} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, r) => (
+            <tr key={r} className="border-b border-hairline last:border-b-0">
+              {row.map((cell, i) => (
+                <td key={i} className={`px-3 py-2 align-top text-muted ${cls(i)}`}>
+                  <InlineMarkdown text={cell} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function ListView({ list, depth = { ul: 0, ol: 0 } }: { list: ListChunk; depth?: { ul: number; ol: number } }) {
   const Tag = list.ordered ? "ol" : "ul";
@@ -245,6 +278,10 @@ export function BlockView({
 
             if (chunk.kind === "list") {
               return <ListView key={i} list={chunk} />;
+            }
+
+            if (chunk.kind === "table") {
+              return <TableView key={i} table={chunk} />;
             }
 
             return (
