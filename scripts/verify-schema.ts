@@ -217,7 +217,7 @@ async function main() {
       psql("fresh", "select count(*) from information_schema.columns where table_name='chat_cache' and column_name='payload';") === "1",
     );
 
-    for (const t of ["resume_sources", "contact_messages", "chat_cache", "chat_questions", "visits"]) {
+    for (const t of ["resume_sources", "contact_messages", "chat_cache", "chat_questions", "visits", "post_feedback"]) {
       const count = psql("fresh", `select count(*) from pg_policies where tablename='${t}';`);
       check(`${t} has NO anon policy, so RLS denies reads`, count === "0", `${count} policies`);
     }

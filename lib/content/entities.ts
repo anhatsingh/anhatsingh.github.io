@@ -3,6 +3,7 @@ import { formatPostDate } from "@/lib/format";
 import { getPortfolio } from "./index";
 import { blocksToPlainText, readingMinutes, type Block } from "./blocks";
 import { splitProse } from "./prose";
+import { tableOfContents, type TocEntry } from "./toc";
 import { getPublicClient } from "@/lib/supabase/server";
 import { formatMonth } from "./timeline";
 import {
@@ -455,6 +456,9 @@ export interface BlogFacet {
 }
 
 export interface BlogCard extends BlogEntry {
+  featured: boolean;
+  series?: string;
+  seriesOrder?: number;
   thumb?: BlogThumb;
   images: number;
   diagrams: number;
@@ -522,8 +526,12 @@ export async function getBlogCards(): Promise<BlogCard[]> {
     const headings = body.flatMap((b) => (b.type === "heading" ? [b.text] : []));
     const cover = entry.imageUrl ?? hero;
 
+    const w = entry.type === "posts" ? p.writing.find((x) => x.slug === entry.slug) : undefined;
     return {
       ...entry,
+      featured: w?.featured ?? false,
+      series: w?.series,
+      seriesOrder: w?.seriesOrder,
       thumb: cover
         ? { kind: "image", url: cover, alt: "" }
         : media.firstImage
@@ -542,6 +550,62 @@ export async function getBlogCards(): Promise<BlogCard[]> {
         .toLowerCase(),
     } satisfies BlogCard;
   });
+}
+
+/*
+  Everything around a post's body: its contents, the skills it is tagged with,
+  where it sits in a series, and what to read next.
+
+  "Related" scores other posts by what they share with this one: the same role
+  counts for three, each shared skill for one. Parts of the same series are
+  left out of it, since the series list already shows them.
+*/
+export interface PostContext {
+  toc: TocEntry[];
+  skills: BlogFacet[];
+  experience: BlogFacet[];
+  series?: { name: string; slug: string; index: number; parts: Array<{ slug: string; title: string; path: string }> };
+  related: BlogCard[];
+}
+
+export function seriesSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+export async function getPostContext(slug: string): Promise<PostContext | null> {
+  const [p, cards] = await Promise.all([getPortfolio(), getBlogCards()]);
+  const post = p.writing.find((w) => w.slug === slug);
+  if (!post) return null;
+  const me = cards.find((c) => c.type === "posts" && c.slug === slug);
+
+  let series: PostContext["series"];
+  if (post.series) {
+    const parts = cards
+      .filter((c) => c.type === "posts" && c.series === post.series)
+      .sort(
+        (a, b) =>
+          (a.seriesOrder ?? 999) - (b.seriesOrder ?? 999) || (a.publishedAt ?? "").localeCompare(b.publishedAt ?? ""),
+      )
+      .map((c) => ({ slug: c.slug, title: c.title, path: c.path }));
+    series = { name: post.series, slug: seriesSlug(post.series), index: parts.findIndex((x) => x.slug === slug), parts };
+  }
+
+  const mySkills = new Set(me?.skills.map((s) => s.slug));
+  const myRoles = new Set(me?.experience.map((s) => s.slug));
+  const related = cards
+    .filter((c) => c.slug !== slug && !(post.series && c.series === post.series))
+    .map((c) => ({
+      c,
+      score:
+        c.skills.filter((s) => mySkills.has(s.slug)).length + 3 * c.experience.filter((e) => myRoles.has(e.slug)).length,
+      gap: Math.abs(Date.parse(c.publishedAt ?? "2000") - Date.parse(post.publishedAt ?? "2000")),
+    }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.gap - b.gap)
+    .slice(0, 3)
+    .map((x) => x.c);
+
+  return { toc: tableOfContents(post.body), skills: me?.skills ?? [], experience: me?.experience ?? [], series, related };
 }
 
 /** Every detail page that exists, for the sitemap. */

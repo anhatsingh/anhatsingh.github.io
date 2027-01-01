@@ -117,7 +117,17 @@ function Field({ label: text, htmlFor, aside, help, children }: { label: string;
   );
 }
 
-export function PostEditor({ row }: { row: Row | null }) {
+export function PostEditor({
+  row,
+  extras = false,
+  seriesNames = [],
+}: {
+  row: Row | null;
+  /** The featured/series columns exist (their migration has run). Until then the fields stay hidden and unsent. */
+  extras?: boolean;
+  /** Series already in use, offered as suggestions. */
+  seriesNames?: string[];
+}) {
   const router = useRouter();
   const [id, setId] = useState<string | null>((row?.id as string) ?? null);
   const [step, setStep] = useState<Step>(1);
@@ -142,6 +152,9 @@ export function PostEditor({ row }: { row: Row | null }) {
   const [date, setDate] = useState(initialDate.iso);
   const [listed, setListed] = useState(row ? row.show_in_blog_list !== false : true);
   const [published, setPublished] = useState(row ? row.is_published !== false : false);
+  const [featured, setFeatured] = useState(row?.featured === true);
+  const [series, setSeries] = useState(String(row?.series ?? ""));
+  const [seriesOrder, setSeriesOrder] = useState(row?.series_order ? String(row.series_order) : "");
   const [blocks, setBlocks] = useState<Block[]>(() => parseBlocks(row?.body));
   const initialBlocks = useMemo(() => parseBlocks(row?.body), [row]);
 
@@ -155,8 +168,9 @@ export function PostEditor({ row }: { row: Row | null }) {
 
   // ---- dirty tracking ----
   const snapshot = useCallback(
-    () => JSON.stringify([title, slug, summary, cover, elsewhere, externalUrl, siteName, date, listed, published, blocks]),
-    [title, slug, summary, cover, elsewhere, externalUrl, siteName, date, listed, published, blocks],
+    () =>
+      JSON.stringify([title, slug, summary, cover, elsewhere, externalUrl, siteName, date, listed, published, blocks, featured, series, seriesOrder]),
+    [title, slug, summary, cover, elsewhere, externalUrl, siteName, date, listed, published, blocks, featured, series, seriesOrder],
   );
   const savedSnapshot = useRef<string | null>(null);
   if (savedSnapshot.current === null) savedSnapshot.current = snapshot();
@@ -240,6 +254,12 @@ export function PostEditor({ row }: { row: Row | null }) {
     if (listed) form.set("show_in_blog_list", "on");
     form.set("sort_order", String(row?.sort_order ?? 0));
     if (nextPublished) form.set("is_published", "on");
+    if (extras) {
+      for (const f of ["featured", "series", "series_order"]) form.set(`${f}__sent`, "1");
+      if (featured) form.set("featured", "on");
+      form.set("series", series.trim());
+      form.set("series_order", series.trim() && seriesOrder ? seriesOrder : "0");
+    }
     // Fields saveRow knows about but this screen doesn't show are posted
     // unchanged, so saving here never clears them.
     for (const f of SPEC.fields) {
@@ -255,7 +275,7 @@ export function PostEditor({ row }: { row: Row | null }) {
       }
       setPublished(nextPublished);
       setDate(nextDate);
-      savedSnapshot.current = JSON.stringify([title, slug, summary, cover, elsewhere, externalUrl, siteName, nextDate, listed, nextPublished, blocks]);
+      savedSnapshot.current = JSON.stringify([title, slug, summary, cover, elsewhere, externalUrl, siteName, nextDate, listed, nextPublished, blocks, featured, series, seriesOrder]);
       setSavedAt(new Date());
       if (!id && result.id) {
         setId(result.id);
@@ -648,6 +668,63 @@ export function PostEditor({ row }: { row: Row | null }) {
                   {listed ? "Listed: on /blog and the homepage." : "Unlisted: only people with the link will find it."}
                 </p>
               </div>
+
+              {extras && (
+                <div className="mb-6 space-y-4 rounded-[var(--radius)] border border-hairline bg-surface p-4">
+                  <label className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={featured}
+                      onChange={(e) => setFeatured(e.target.checked)}
+                      className="mt-1 accent-[var(--accent)]"
+                    />
+                    <span>
+                      <span className={label}>Featured</span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        Pinned above the rest on /blog and first in the homepage&apos;s writing section.
+                      </span>
+                    </span>
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+                    <div>
+                      <label htmlFor="post-series" className={`${label} mb-1 block`}>
+                        Series
+                      </label>
+                      <input
+                        id="post-series"
+                        list="post-series-names"
+                        value={series}
+                        onChange={(e) => setSeries(e.target.value)}
+                        placeholder="e.g. Building VentaWiz"
+                        className={input}
+                      />
+                      <datalist id="post-series-names">
+                        {seriesNames.map((n) => (
+                          <option key={n} value={n} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label htmlFor="post-part" className={`${label} mb-1 block`}>
+                        Part
+                      </label>
+                      <input
+                        id="post-part"
+                        type="number"
+                        min={1}
+                        value={seriesOrder}
+                        disabled={!series.trim()}
+                        onChange={(e) => setSeriesOrder(e.target.value)}
+                        className={input}
+                      />
+                    </div>
+                    <p className="text-xs text-muted sm:col-span-2">
+                      Posts with the same series name are linked as parts, with previous/next and a page at
+                      /blog/series/…. Left empty, the part number follows the publish date.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="mb-6">
                 <p className={`${label} mb-2`}>Its card on /blog</p>

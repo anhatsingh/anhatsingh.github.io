@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
-import { TalkButton } from "@/components/chat/talk-button";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { getBlogCards } from "@/lib/content/entities";
 import { BlogBrowser } from "@/components/blog/blog-browser";
+import { BlogChrome } from "@/components/blog/blog-chrome";
 import { getPortfolio } from "@/lib/content";
 import { SITE_URL, absoluteUrl } from "@/lib/seo";
 
@@ -24,7 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BlogIndex() {
-  const [entries, { profile }] = await Promise.all([getBlogCards(), getPortfolio()]);
+  const [entries, portfolio] = await Promise.all([getBlogCards(), getPortfolio()]);
+  const { profile } = portfolio;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -44,30 +43,7 @@ export default async function BlogIndex() {
     <>
       <JsonLd data={jsonLd} />
 
-      <div aria-hidden="true" className="aurora">
-        <div className="aurora-orb aurora-orb-a" />
-        <div className="aurora-orb aurora-orb-b" />
-        <div className="aurora-orb aurora-orb-c" />
-      </div>
-      <div aria-hidden="true" className="grain" />
-
-      <header className="sticky top-0 z-30 border-b border-hairline bg-bg/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link
-            href="/"
-            className="font-mono text-sm tracking-tight text-text hover:text-accent"
-          >
-            {profile.name.toLowerCase().replace(/\s+/g, "")}
-            <span className="text-accent">.</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <TalkButton />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-6 py-12 md:py-16">
+      <BlogChrome name={profile.name}>
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">/// Blog</p>
         <h1 className="mt-3 font-display text-4xl leading-[1.1] md:text-5xl">
           How things were built, and what broke
@@ -79,16 +55,19 @@ export default async function BlogIndex() {
           </p>
         ) : (
           <div className="mt-10">
-            <BlogBrowser cards={entries} />
+            <BlogBrowser
+              cards={entries}
+              roles={portfolio.experience.map((e) => ({
+                slug: e.slug,
+                label: `${e.role} · ${e.company}`,
+                start: e.startDate.slice(0, 7),
+                end: e.endDate ? e.endDate.slice(0, 7) : null,
+              }))}
+            />
           </div>
         )}
 
-        <footer className="mt-16 border-t border-hairline pt-8">
-          <Link href="/" className="font-mono text-xs uppercase tracking-widest text-accent hover:underline">
-            ← back to the site
-          </Link>
-        </footer>
-      </main>
+      </BlogChrome>
     </>
   );
 }

@@ -483,6 +483,29 @@ alter table writing        alter column external_url drop not null;
 alter table writing        add column if not exists body jsonb not null default '[]'::jsonb;
 alter table writing        add column if not exists show_in_blog_list boolean not null default true;
 alter table writing        add column if not exists hero_image_url text;
+-- Pinned to the top of /blog and the homepage's writing section.
+alter table writing        add column if not exists featured boolean not null default false;
+-- Posts sharing a series name read as parts 1..n, ordered by series_order.
+alter table writing        add column if not exists series text;
+alter table writing        add column if not exists series_order int;
+
+/*
+  "Was this useful?" on a post.
+
+  Same privacy line as visits: visit_id is the random per-tab id, there only so
+  one reader pressing the button twice counts once. Written and read by the
+  server alone (service role), so there is no anon policy: counts show in the
+  admin, never on the page.
+*/
+create table if not exists post_feedback (
+  id         uuid primary key default gen_random_uuid(),
+  post_slug  text not null,
+  helpful    boolean not null,
+  visit_id   text not null,
+  created_at timestamptz not null default now(),
+  unique (post_slug, visit_id)
+);
+create index if not exists post_feedback_slug_idx on post_feedback (post_slug);
 alter table experience     add column if not exists logo_url text;
 alter table education      add column if not exists logo_url text;
 alter table certifications add column if not exists logo_url text;
@@ -652,6 +675,7 @@ alter table shared_chats     enable row level security;
 -- No anon policy below: visits are written by the service role and read only
 -- in the admin, exactly like chat_questions.
 alter table visits           enable row level security;
+alter table post_feedback    enable row level security;
 
 /*
   Readable by anyone holding the id, which is the whole point of a share link.
@@ -685,7 +709,7 @@ begin
   end loop;
 end $$;
 
--- contact_messages, chat_cache and resume_sources intentionally get NO anon
+-- post_feedback, contact_messages, chat_cache and resume_sources intentionally get NO anon
 -- policy: all access is server-side via the service role key. For
 -- resume_sources that is the whole point — the job descriptions there would
 -- otherwise be world-readable alongside the resumes they produced.

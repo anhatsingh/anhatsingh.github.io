@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { DetailLayout } from "@/components/detail/detail-layout";
 import { JsonLd } from "@/components/seo/json-ld";
-import { getDetail, getSlugs } from "@/lib/content/entities";
+import { getDetail, getPostContext } from "@/lib/content/entities";
 import { detailJsonLd, detailMetadata } from "@/lib/content/detail-meta";
 import { getPortfolio } from "@/lib/content";
 
@@ -40,7 +40,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   return (
     <>
       <JsonLd data={detailJsonLd(view)} />
-      <DetailLayout view={view} />
+      <DetailLayout view={view} post={(await getPostContext(slug)) ?? undefined} />
     </>
   );
 }

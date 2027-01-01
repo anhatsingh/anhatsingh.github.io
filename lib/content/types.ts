@@ -244,6 +244,11 @@ export interface Writing {
   /** Surfaces this page in /blog. Off by default — most entries aren't posts. */
   showInBlogList: boolean;
   heroImageUrl?: string;
+  /** Pinned to the top of /blog and the homepage. */
+  featured: boolean;
+  /** Posts sharing a series name are parts of one set, ordered by seriesOrder. */
+  series?: string;
+  seriesOrder?: number;
 }
 
 export interface Portfolio {

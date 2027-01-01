@@ -16,7 +16,9 @@ import {
   sectionForEntity,
   type Writing,
 } from "@/lib/content/types";
-import type { DetailView } from "@/lib/content/entities";
+import type { DetailView, PostContext } from "@/lib/content/entities";
+import { AskAboutPost, PostFeedback, PostToc } from "@/components/blog/post-extras";
+import { Card } from "@/components/blog/blog-card";
 
 /*
   The shell every detail page shares.
@@ -42,6 +44,112 @@ function BackLink({ view }: { view: DetailView }) {
     >
       ← {ENTITY_LABELS[view.type]}
     </Link>
+  );
+}
+
+/* Where this post sits in its series: a line above the body, and the way on below it. */
+function SeriesBanner({ series }: { series: NonNullable<PostContext["series"]> }) {
+  return (
+    <p className="mt-6 font-mono text-xs uppercase tracking-widest text-muted">
+      Part {series.index + 1} of {series.parts.length} in{" "}
+      <Link href={`/blog/series/${series.slug}`} className="text-accent hover:underline">
+        {series.name}
+      </Link>
+    </p>
+  );
+}
+
+function SeriesNav({ series }: { series: NonNullable<PostContext["series"]> }) {
+  const prev = series.parts[series.index - 1];
+  const next = series.parts[series.index + 1];
+  return (
+    <section className="mt-12 rounded-[var(--radius)] border border-hairline bg-surface p-5">
+      <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
+        Series ·{" "}
+        <Link href={`/blog/series/${series.slug}`} className="text-accent hover:underline">
+          {series.name}
+        </Link>
+      </h2>
+      <ol className="mt-3 space-y-1.5">
+        {series.parts.map((part, i) => (
+          <li key={part.slug} className="flex gap-3 text-sm">
+            <span className="w-5 shrink-0 text-right font-mono text-xs leading-5 text-muted">{i + 1}</span>
+            {i === series.index ? (
+              <span aria-current="page" className="text-text">
+                {part.title}
+              </span>
+            ) : (
+              <Link href={part.path} className="text-muted hover:text-accent">
+                {part.title}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ol>
+      {(prev || next) && (
+        <div className="mt-5 grid gap-3 border-t border-hairline pt-4 sm:grid-cols-2">
+          {prev ? (
+            <Link href={prev.path} className="group block">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-muted">← Previous</span>
+              <span className="mt-1 block text-sm text-text group-hover:text-accent">{prev.title}</span>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next && (
+            <Link href={next.path} className="group block sm:text-right">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-muted">Next →</span>
+              <span className="mt-1 block text-sm text-text group-hover:text-accent">{next.title}</span>
+            </Link>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* A post's skills and role, each opening /blog filtered to posts that share it. */
+function PostTags({ post }: { post: PostContext }) {
+  if (!post.skills.length && !post.experience.length) return null;
+  return (
+    <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Topics">
+      {post.experience.map((e) => (
+        <li key={e.slug}>
+          <Link
+            href={`/blog?experience=${e.slug}`}
+            className="inline-block rounded-full border border-accent/40 px-2.5 py-0.5 font-mono text-[11px] text-accent hover:bg-accent/10"
+          >
+            {e.label.split(" · ").pop()}
+          </Link>
+        </li>
+      ))}
+      {post.skills.map((s) => (
+        <li key={s.slug}>
+          <Link
+            href={`/blog?skills=${s.slug}`}
+            className="inline-block rounded-full border border-hairline px-2.5 py-0.5 font-mono text-[11px] text-muted hover:border-accent hover:text-accent"
+          >
+            {s.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReadNext({ cards }: { cards: PostContext["related"] }) {
+  if (!cards.length) return null;
+  return (
+    <section className="mt-16 border-t border-hairline pt-8">
+      <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted">Read next</h2>
+      <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+        {cards.map((c) => (
+          <li key={c.slug}>
+            <Card card={c} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -90,10 +198,13 @@ function RelatedPosts({ posts }: { posts: Writing[] }) {
 export function DetailLayout({
   view,
   posts = [],
+  post,
   children,
 }: {
   view: DetailView;
   posts?: Writing[];
+  /** Set on blog posts: contents, tags, series and what to read next. */
+  post?: PostContext;
   /** Extra content between the body and related posts — skill evidence, etc. */
   children?: React.ReactNode;
 }) {
@@ -197,6 +308,9 @@ export function DetailLayout({
             </dl>
           )}
 
+          {post && <PostTags post={post} />}
+          {post?.series && <SeriesBanner series={post.series} />}
+
           {view.heroImageUrl && (
             <div className="relative mt-8 aspect-[2/1] overflow-hidden rounded-[var(--radius)] border border-hairline bg-elevated">
               <Image
@@ -251,6 +365,7 @@ export function DetailLayout({
               wide image can still break out to the full width if it needs to.
             */
             <ReadingSurface>
+              {post && <PostToc entries={post.toc} />}
               {/*
                 Wraps the body so the highlighter has a root to search. The
                 body stays a server component either way — it comes through as
@@ -271,8 +386,13 @@ export function DetailLayout({
           )}
         </article>
 
+        {post?.series && <SeriesNav series={post.series} />}
+        {post && <PostFeedback slug={view.slug} />}
+        {post && <AskAboutPost />}
+
         {children}
 
+        {post && <ReadNext cards={post.related} />}
         <RelatedPosts posts={posts} />
 
         <footer className="mt-16 border-t border-hairline pt-8">

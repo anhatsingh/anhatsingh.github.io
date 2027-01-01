@@ -1,6 +1,9 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { InlineMarkdown } from "./inline-markdown";
+import { CopyButton } from "./copy-button";
+import { ZoomImage } from "./viewer";
+import { headingId } from "@/lib/content/toc";
 import { Mermaid } from "./mermaid";
 import { GitHubIcon } from "@/components/ui/icons";
 import { formatNumber } from "@/lib/format";
@@ -219,6 +222,28 @@ export function imageLayout(block: { layout?: ImageLayout; size?: ImageSize }) {
   }
 }
 
+/*
+  A heading with an address. The id is what the table of contents and a shared
+  link point at; scroll-margin keeps it clear of the sticky header on arrival.
+  The # appears on hover and is the way to copy a link to this section.
+*/
+function Heading({ level, text, className }: { level: 2 | 3; text: string; className: string }) {
+  const Tag = level === 2 ? "h2" : "h3";
+  const id = headingId(text);
+  return (
+    <Tag id={id} className={`group/heading scroll-mt-24 ${className}`}>
+      <InlineMarkdown text={text} />
+      <a
+        href={`#${id}`}
+        aria-label="Link to this section"
+        className="ml-2 align-middle font-mono text-[0.6em] text-accent opacity-0 transition-opacity hover:underline focus-visible:opacity-100 group-hover/heading:opacity-100"
+      >
+        #
+      </a>
+    </Tag>
+  );
+}
+
 export function BlockView({
   block,
   github,
@@ -235,9 +260,7 @@ export function BlockView({
           {chunks.map((chunk, i) => {
             if (chunk.kind === "sub") {
               return (
-                <h3 key={i} className="clear-both pt-2 font-display text-xl text-text">
-                  {chunk.text}
-                </h3>
+                <Heading key={i} level={3} text={chunk.text} className="clear-both pt-2 font-display text-xl text-text" />
               );
             }
 
@@ -266,8 +289,9 @@ export function BlockView({
                   key={i}
                   className="clear-both overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface"
                 >
-                  <figcaption className="border-b border-hairline px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-muted">
-                    {chunk.language}
+                  <figcaption className="flex items-center justify-between border-b border-hairline px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-muted">
+                    <span>{chunk.language}</span>
+                    <CopyButton text={chunk.code} />
                   </figcaption>
                   <pre className="overflow-x-auto p-4 font-mono text-[0.8125rem] leading-relaxed">
                     <code>{chunk.code}</code>
@@ -304,9 +328,9 @@ export function BlockView({
       */
       // h2/h3 only — the page title owns h1, so heading order stays valid.
       return block.level === 2 ? (
-        <h2 className="clear-both pt-6 font-display text-2xl text-text md:text-3xl">{block.text}</h2>
+        <Heading level={2} text={block.text} className="clear-both pt-6 font-display text-2xl text-text md:text-3xl" />
       ) : (
-        <h3 className="clear-both pt-4 font-display text-xl text-text">{block.text}</h3>
+        <Heading level={3} text={block.text} className="clear-both pt-4 font-display text-xl text-text" />
       );
 
     case "code":
@@ -322,7 +346,10 @@ export function BlockView({
         <figure className="clear-both overflow-hidden rounded-[var(--radius)] border border-hairline bg-surface">
           <figcaption className="flex items-center justify-between border-b border-hairline px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-muted">
             <span>{block.filename ?? block.language}</span>
-            {block.filename && <span>{block.language}</span>}
+            <span className="flex items-center gap-3">
+              {block.filename && <span>{block.language}</span>}
+              <CopyButton text={block.code} />
+            </span>
           </figcaption>
           <pre className="overflow-x-auto p-4 font-mono text-[0.8125rem] leading-relaxed">
             <code>{block.code}</code>
@@ -335,14 +362,16 @@ export function BlockView({
       return (
         <figure className={`space-y-2 ${layout.figure}`}>
           <div className="relative overflow-hidden rounded-[var(--radius)] border border-hairline bg-elevated">
-            <Image
-              src={block.url}
-              alt={block.alt}
-              width={1200}
-              height={675}
-              sizes={layout.sizes}
-              className="h-auto w-full object-contain"
-            />
+            <ZoomImage src={block.url} alt={block.alt}>
+              <Image
+                src={block.url}
+                alt={block.alt}
+                width={1200}
+                height={675}
+                sizes={layout.sizes}
+                className="h-auto w-full object-contain"
+              />
+            </ZoomImage>
           </div>
           {block.caption && <figcaption className="text-sm text-muted">{block.caption}</figcaption>}
         </figure>

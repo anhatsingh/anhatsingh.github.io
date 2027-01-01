@@ -47,6 +47,11 @@ export function useVisitLog(): (event: VisitEvent) => void {
   five — which is the difference between a channel that works and a number
   nobody can act on.
 */
+/** This tab's visit id, for a write that should count once per reader (post feedback). */
+export function currentVisitId(): string | null {
+  return attribution()?.visitId ?? null;
+}
+
 function attribution(): Attribution | null {
   try {
     const saved = sessionStorage.getItem(STORAGE_KEY);

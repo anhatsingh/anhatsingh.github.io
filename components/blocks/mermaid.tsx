@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Viewer } from "./viewer";
 
 /*
   Diagrams, drawn in the browser.
@@ -28,6 +29,27 @@ function currentTheme(): "dark" | "light" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/*
+  Lets block-beta diagrams draw on a React page.
+
+  Mermaid's block diagram serialises an object that reaches the <html>
+  element, and React hangs its fiber off <html> and <body> as ordinary
+  properties. The fiber points back at the element, so the serialisation is
+  circular and every block-beta diagram fell back to its source ("Converting
+  circular structure to JSON"), while flowcharts and sequence diagrams drew
+  fine. Making those properties non-enumerable hides them from JSON; React
+  still reads them by name, so nothing else changes.
+*/
+function shieldReactInternals() {
+  for (const el of [document.documentElement, document.body]) {
+    for (const key of Object.keys(el)) {
+      if (!key.startsWith("__react")) continue;
+      const value = (el as unknown as Record<string, unknown>)[key];
+      Object.defineProperty(el, key, { value, enumerable: false, writable: true, configurable: true });
+    }
+  }
+}
+
 /** Reads the page's own palette so a diagram belongs to the page. */
 function palette() {
   const style = getComputedStyle(document.documentElement);
@@ -45,11 +67,15 @@ function palette() {
 export function Mermaid({
   code,
   invalid = "source",
+  expandable = true,
 }: {
   code: string;
   /** What a diagram that won't parse shows: its source (the page), or a short note (the editor, where the source is right above it). */
   invalid?: "source" | "note";
+  /** Shows a button that opens the diagram full screen with zoom. Off for thumbnails. */
+  expandable?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [failed, setFailed] = useState(false);
@@ -110,6 +136,7 @@ export function Mermaid({
         // A unique id per render: mermaid caches by id, and a reused one
         // silently returns the previous drawing after a theme change.
         const id = `m${Math.random().toString(36).slice(2)}`;
+        shieldReactInternals();
         // Checked first: render() on bad input leaves mermaid's error graphic
         // in the document, which the editor would pile up on every keystroke.
         if (!(await mermaid.parse(code, { suppressErrors: true }))) throw new Error("invalid diagram");
@@ -152,7 +179,7 @@ export function Mermaid({
     );
   }
 
-  return (
+  const drawing = (
     <div
       ref={ref}
       /*
@@ -169,5 +196,27 @@ export function Mermaid({
       // half-drawn diagram helps nobody.
       aria-hidden={!svg}
     />
+  );
+
+  if (!expandable || !svg) return drawing;
+
+  return (
+    <div className="group/diagram relative">
+      {drawing}
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="absolute right-2 top-2 rounded-[var(--radius)] border border-hairline bg-surface/90 px-2 py-1 font-mono text-[10px] uppercase tracking-widest text-muted opacity-70 transition-opacity hover:text-accent group-hover/diagram:opacity-100 focus-visible:opacity-100"
+      >
+        ⤢ Expand
+      </button>
+      <Viewer open={expanded} onClose={() => setExpanded(false)} label="Diagram">
+        <div
+          className="diagram-full rounded-[var(--radius)] bg-surface p-6"
+          // Same strict-mode mermaid output as the inline drawing above.
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      </Viewer>
+    </div>
   );
 }

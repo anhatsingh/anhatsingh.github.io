@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getAllDetailPaths } from "@/lib/content/entities";
 import { SITE_URL } from "@/lib/seo";
+import { getTagPaths } from "@/components/blog/tag-page";
 
 /*
   One page, so this is short — but a sitemap still earns its place: it's what
@@ -14,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Generated, not hardcoded. A detail page that exists but isn't listed is
   // invisible to Search Console's coverage report, which is the whole reason
   // the sitemap is here.
-  const detailPaths = await getAllDetailPaths();
+  const [detailPaths, tagPaths] = await Promise.all([getAllDetailPaths(), getTagPaths()]);
 
   return [
     {
@@ -40,6 +41,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
       priority: 0.6,
+    })),
+    // One page per skill, role and series with posts: /blog/skill/postgresql.
+    ...tagPaths.map((path) => ({
+      url: `${SITE_URL}${path}`,
+      lastModified: new Date(),
+      changeFrequency: "weekly" as const,
+      priority: 0.5,
     })),
   ];
 }

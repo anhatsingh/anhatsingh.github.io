@@ -235,5 +235,5 @@ export const seedPortfolio: Portfolio = {
     ...e,
   })),
   certifications: withDetail(rawSeed.certifications),
-  writing: withDetail(rawSeed.writing),
+  writing: withDetail(rawSeed.writing).map((w) => ({ ...w, featured: false })),
 };

@@ -39,6 +39,12 @@ export interface Field {
   /** Shows an upload button that fills this field with a hosted image URL. */
   upload?: boolean;
   /**
+   * Written only when the form says it sent this field (`<name>__sent`). For a
+   * column added by a migration that may not have run yet: a form that never
+   * shows it can't fail the save, or clear a value, by posting a default.
+   */
+  whenSent?: boolean;
+  /**
    * Renders a "Generate with AI" button that fills this field. `from` names the
    * sibling fields whose current form values are sent as source material — the
    * model rewrites what is on screen, so an unsaved edit is what gets used.
@@ -481,6 +487,9 @@ export const ADMIN_TABLES: TableSpec[] = [
         type: "text",
         help: "Only for a post that lives elsewhere: the site it's on, e.g. Medium.",
       },
+      { name: "featured", label: "Featured", type: "boolean", whenSent: true },
+      { name: "series", label: "Series", type: "text", whenSent: true },
+      { name: "series_order", label: "Part", type: "number", whenSent: true },
       {
         name: "body",
         label: "Page body",
@@ -523,6 +532,7 @@ export function coerceRow(spec: TableSpec, form: FormData): Record<string, unkno
   const row: Record<string, unknown> = {};
 
   for (const field of spec.fields) {
+    if (field.whenSent && !form.has(`${field.name}__sent`)) continue;
     const raw = form.get(field.name);
 
     switch (field.type) {

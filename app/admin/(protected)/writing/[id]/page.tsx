@@ -17,5 +17,8 @@ export default async function EditBlogPostPage({ params }: { params: Promise<{ i
   const { data } = await db.from("writing").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
 
-  return <PostEditor row={data} />;
+  const { data: all } = await db.from("writing").select("*");
+  const seriesNames = [...new Set((all ?? []).map((r) => r.series as string | null).filter((s): s is string => Boolean(s)))].sort();
+  // The featured/series columns come from a migration; until it runs they are absent from the row.
+  return <PostEditor row={data} extras={"featured" in data} seriesNames={seriesNames} />;
 }

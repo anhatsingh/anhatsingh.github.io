@@ -19,8 +19,11 @@ const HOME_POSTS = 6;
 export function Writing({ writing: all }: { writing: WritingItem[] }) {
   const listed = all
     .filter((w) => w.showInBlogList && (w.externalUrl || w.body.length > 0))
-    // Newest first. Undated posts go last rather than first.
-    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    // Featured first, then newest. Undated posts go last rather than first.
+    .sort(
+      (a, b) =>
+        Number(b.featured) - Number(a.featured) || (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
+    );
   if (!listed.length) return null;
   const writing = listed.slice(0, HOME_POSTS);
 

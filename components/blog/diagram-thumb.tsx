@@ -34,7 +34,7 @@ export function DiagramThumb({ code }: { code: string }) {
   return (
     <div ref={ref} aria-hidden="true" className="diagram-thumb absolute inset-0">
       {visible ? (
-        <Mermaid code={code} />
+        <Mermaid code={code} expandable={false} />
       ) : (
         <div className="flex h-full items-center justify-center font-mono text-[10px] uppercase tracking-widest text-muted">
           diagram

@@ -11,12 +11,49 @@ export const dynamic = "force-dynamic";
   (./[id]) rather than expanding inline like the other sections, because an
   editor with a live preview beside it needs the room.
 */
+/*
+  Readers and votes per post, for this list only. Never shown on the site.
+
+  Readers are distinct visit ids that opened /blog/<slug>: one person reading a
+  post twice in a tab counts once. Feedback reads post_feedback, which exists
+  once its migration has run; before that the column simply shows nothing.
+*/
+async function postStats(db: NonNullable<ReturnType<typeof getServiceClient>>) {
+  const readers = new Map<string, Set<string>>();
+  for (let from = 0; from < 200_000; from += 1000) {
+    const { data, error } = await db
+      .from("visits")
+      .select("path, visit_id")
+      .eq("event", "view")
+      .like("path", "/blog/%")
+      .range(from, from + 999);
+    if (error || !data?.length) break;
+    for (const r of data) {
+      const slug = String(r.path).slice("/blog/".length).split("/")[0];
+      if (!readers.has(slug)) readers.set(slug, new Set());
+      readers.get(slug)!.add(String(r.visit_id));
+    }
+    if (data.length < 1000) break;
+  }
+  const votes = new Map<string, { yes: number; no: number }>();
+  const { data: fb, error } = await db.from("post_feedback").select("post_slug, helpful");
+  if (!error)
+    for (const r of fb ?? []) {
+      const v = votes.get(r.post_slug) ?? { yes: 0, no: 0 };
+      if (r.helpful) v.yes++;
+      else v.no++;
+      votes.set(r.post_slug, v);
+    }
+  return { readers: new Map([...readers].map(([k, v]) => [k, v.size])), votes, feedbackReady: !error };
+}
+
 export default async function BlogPostsPage() {
   const spec = getTableSpec("writing")!;
   const db = getServiceClient();
   const rows: Record<string, unknown>[] = db
-    ? ((await db.from("writing").select("id, slug, title, published_at, is_published, show_in_blog_list, external_url, source, body").order("sort_order", { ascending: true })).data ?? [])
+    ? ((await db.from("writing").select("id, slug, title, published_at, is_published, show_in_blog_list, external_url, source, body").order("published_at", { ascending: false, nullsFirst: false })).data ?? [])
     : [];
+  const stats = db ? await postStats(db) : null;
 
   return (
     <div>
@@ -26,6 +63,12 @@ export default async function BlogPostsPage() {
           <p className="mt-1 text-sm text-muted">
             Posts for <Link href="/blog" className="text-accent hover:underline">/blog</Link>, written here or linked from elsewhere.
           </p>
+          {stats && (
+            <p className="mt-1 text-xs text-muted">
+              Readers and “was this useful?” votes are visible only here.
+              {!stats.feedbackReady && " Votes start recording once the post_feedback table exists (lib/db/schema.sql)."}
+            </p>
+          )}
         </div>
         <Link
           href="/admin/writing/new"
@@ -67,6 +110,17 @@ export default async function BlogPostsPage() {
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2 font-mono text-[10px] uppercase tracking-widest">
+                      {stats && (
+                        <span className="tabular-nums text-muted" title="Distinct visits that opened this post">
+                          {stats.readers.get(String(row.slug)) ?? 0} readers
+                        </span>
+                      )}
+                      {stats?.votes.get(String(row.slug)) && (
+                        <span className="tabular-nums text-muted" title="Was this useful? yes / not really">
+                          <span className="text-success">▲{stats.votes.get(String(row.slug))!.yes}</span>{" "}
+                          <span className="text-[var(--warn)]">▼{stats.votes.get(String(row.slug))!.no}</span>
+                        </span>
+                      )}
                       {empty && <span className="text-[var(--warn)]">no body</span>}
                       {live && row.show_in_blog_list === false && (
                         <span className="rounded-full border border-hairline px-2 py-0.5 text-muted">unlisted</span>

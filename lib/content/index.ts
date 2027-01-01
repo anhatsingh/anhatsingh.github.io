@@ -78,6 +78,10 @@ function mapWriting(r: Record<string, unknown>): Writing {
     externalUrl: (r.external_url as string) || undefined,
     publishedAt: (r.published_at as string) ?? undefined,
     source: (r.source as string) ?? undefined,
+    // Absent until the featured/series migration runs; both read as "not set".
+    featured: r.featured === true,
+    series: (r.series as string) || undefined,
+    seriesOrder: typeof r.series_order === "number" && r.series_order > 0 ? r.series_order : undefined,
     ...detailFields(r),
   };
 }

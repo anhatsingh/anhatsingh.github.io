@@ -881,3 +881,11 @@ details[open] > summary [data-caret] {
   width: auto !important;
   height: auto !important;
 }
+
+/* A diagram in the full-screen viewer: as large as the screen allows, never clipped. */
+.diagram-full svg {
+  /* A definite size: mermaid's svg is width 100% of a box that has none here. The viewBox keeps its shape. */
+  width: min(88vw, 1800px) !important;
+  height: 74vh !important;
+  max-width: none !important;
+}
